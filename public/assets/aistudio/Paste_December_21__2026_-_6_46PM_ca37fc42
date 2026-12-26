@@ -1,0 +1,2838 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SRAIN ECHO</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-main: #333333;
+            --bg-header: #282828;
+            --bg-card: #272727;
+            --accent: #1db9c3;
+            --accent-soft: rgba(29, 185, 195, 0.24);
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #181818;
+            color: #f3f4f6;
+            overflow: hidden;
+        }
+
+        .app-shell {
+            width: 100%;
+            max-width: 480px;
+            height: 100dvh;
+            margin: 0 auto;
+            background-color: var(--bg-main);
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+            overflow: hidden;
+        }
+
+        .app-header {
+            background-color: var(--bg-header);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            padding: env(safe-area-inset-top, 0px) 12px 0 12px;
+            min-height: 58px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            z-index: 20;
+        }
+
+        .circle-btn {
+            background-color: var(--accent);
+            color: #ffffff;
+            border-radius: 9999px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+            transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.2s ease;
+            user-select: none;
+            cursor: pointer;
+            border: none;
+        }
+
+        .circle-btn:active {
+            transform: scale(0.95);
+            filter: brightness(0.93);
+        }
+
+        .circle-btn:disabled {
+            opacity: 0.42;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .record-pulse {
+            animation: recordPulse 1.35s infinite ease-in-out;
+        }
+
+        @keyframes recordPulse {
+            0%, 100% {
+                box-shadow: 0 0 0 0 var(--accent-soft), 0 12px 30px rgba(0, 0, 0, 0.45);
+            }
+            50% {
+                box-shadow: 0 0 0 18px rgba(29, 185, 195, 0), 0 14px 34px rgba(0, 0, 0, 0.52);
+            }
+        }
+
+        .screen-view {
+            position: absolute;
+            inset: 0;
+            background-color: var(--bg-main);
+            display: flex;
+            flex-direction: column;
+            z-index: 35;
+            transition: transform 0.22s ease, opacity 0.22s ease;
+        }
+
+        .screen-hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: translateX(100%);
+        }
+
+        .admin-modal-sheet {
+            width: min(94vw, 920px);
+            height: 84vh;
+            max-height: 84vh;
+            background-color: var(--bg-main);
+            border: 1px solid rgba(251, 191, 36, 0.42);
+            border-radius: 24px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 30px 90px rgba(0, 0, 0, 0.78);
+        }
+
+        .toggle-track {
+            width: 52px;
+            height: 28px;
+            border-radius: 999px;
+            background-color: #52525b;
+            position: relative;
+            transition: background-color 0.2s ease;
+            cursor: pointer;
+            flex-shrink: 0;
+            border: none;
+        }
+
+        .toggle-track.active {
+            background-color: var(--accent);
+        }
+
+        .toggle-thumb {
+            width: 22px;
+            height: 22px;
+            border-radius: 999px;
+            background-color: #ffffff;
+            position: absolute;
+            top: 3px;
+            left: 3px;
+            transition: transform 0.2s ease;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+        }
+
+        .toggle-track.active .toggle-thumb {
+            transform: translateX(24px);
+        }
+
+        .dynamic-accent-text {
+            color: var(--accent);
+        }
+
+        .safe-bottom {
+            padding-bottom: max(12px, env(safe-area-inset-bottom, 12px));
+        }
+
+        .icon-popup {
+            position: relative;
+        }
+
+        .icon-popup-card {
+            display: none;
+            position: absolute;
+            top: calc(100% + 8px);
+            left: 0;
+            width: 220px;
+            background: #1d1f21;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 14px;
+            padding: 8px 10px;
+            font-size: 11px;
+            color: #e5e7eb;
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.65);
+            z-index: 45;
+            pointer-events: none;
+        }
+
+        .icon-popup:hover .icon-popup-card,
+        .icon-popup:focus-within .icon-popup-card {
+            display: block;
+        }
+
+        /* UI Icon Style Variants controlled by Admin */
+        [data-icon-style="pill"] .circle-btn {
+            border-radius: 28px;
+        }
+
+        [data-icon-style="studio"] .circle-btn {
+            border: 2px solid rgba(255, 255, 255, 0.22);
+        }
+    </style>
+</head>
+<body>
+    <div id="app-shell" class="app-shell" data-icon-style="classic">
+        <!-- Main Top App Bar -->
+        <header class="app-header">
+            <div class="icon-popup shrink-0">
+                <button id="header-auth-btn" type="button" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/15 text-xs font-semibold text-white transition">
+                    <span id="header-auth-avatar" class="w-5 h-5 rounded-full bg-white text-[#111] flex items-center justify-center text-[10px] font-extrabold">G</span>
+                    <span id="header-auth-label" class="max-w-[76px] truncate">Gmail / Sign In</span>
+                </button>
+                <div class="icon-popup-card">
+                    <div class="font-bold text-white">Gmail &amp; Account Login</div>
+                    <div class="text-neutral-300 mt-0.5">Tap to auto-connect saved Gmail or sign in with username &amp; password.</div>
+                </div>
+            </div>
+
+            <div class="flex flex-col items-center min-w-0 flex-1">
+                <h1 id="app-title-heading" class="text-base sm:text-lg font-extrabold tracking-[0.18em] text-white truncate">
+                    EC<span class="text-[#ef4444]">O</span> <span class="text-white">SRAIN</span>
+                </h1>
+                <div class="flex items-center gap-1.5">
+                    <span id="tier-pill" class="text-[9px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-neutral-300 font-semibold">
+                        GUEST (5/16)
+                    </span>
+                    <span id="admin-header-badge" class="hidden text-[9px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-200 font-extrabold">
+                        ADMIN
+                    </span>
+                </div>
+            </div>
+
+            <div class="relative shrink-0 icon-popup">
+                <button id="menu-btn" type="button" class="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center text-white text-lg font-bold" aria-label="Menu">
+                    &#8942;
+                </button>
+                <div class="icon-popup-card" style="left:auto;right:0;width:205px;">
+                    <div class="font-bold text-amber-300">Studio &amp; Admin Menu</div>
+                    <div class="text-neutral-300 mt-0.5">Recordings, Settings, Plans, Contact &amp; Admin Control Panel.</div>
+                </div>
+                <div id="dropdown-menu" class="hidden absolute right-0 mt-2 w-56 rounded-2xl bg-[#222222] border border-white/15 shadow-2xl py-1.5 z-50 text-xs">
+                    <button id="menu-recordings-btn" type="button" class="w-full px-3.5 py-2.5 text-left text-white hover:bg-white/10 flex items-center justify-between">
+                        <span>Recordings</span>
+                        <span id="menu-rec-count" class="px-1.5 py-0.5 rounded-full bg-white/10 text-[10px] text-neutral-200">0</span>
+                    </button>
+                    <button id="menu-settings-btn" type="button" class="w-full px-3.5 py-2.5 text-left text-white hover:bg-white/10">Settings</button>
+                    <button id="menu-plans-btn" type="button" class="w-full px-3.5 py-2.5 text-left text-white hover:bg-white/10">Subscription Plans</button>
+                    <button id="menu-about-btn" type="button" class="w-full px-3.5 py-2.5 text-left text-white hover:bg-white/10">About &amp; Contact</button>
+                    <div class="my-1 border-t border-white/10"></div>
+                    <button id="menu-admin-btn" type="button" class="w-full px-3.5 py-2.5 text-left text-amber-300 font-bold hover:bg-white/10">
+                        Admin Control Panel
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Optional Announcement / Notification Banner -->
+        <div id="announcement-banner" class="hidden px-3 py-1.5 bg-[#1db9c3]/15 border-b border-[#1db9c3]/30 text-[11px] text-cyan-100 text-center font-medium"></div>
+
+        <!-- Permission / Error Banner -->
+        <div id="error-banner" class="hidden mx-3 mt-2.5 rounded-xl bg-red-950/85 border border-red-500/40 px-3 py-2 flex items-center justify-between gap-2 text-xs text-red-100">
+            <span id="error-banner-text" class="leading-snug">Microphone permission needed.</span>
+            <button id="retry-mic-btn" type="button" class="px-2.5 py-1 rounded-lg bg-red-500 text-white font-semibold shrink-0 hover:bg-red-400">
+                Retry Mic
+            </button>
+        </div>
+
+        <!-- Main Studio View -->
+        <main class="flex-1 flex flex-col justify-between px-5 py-4 overflow-y-auto">
+            <div class="flex flex-col items-center pt-2">
+                <div id="timer-display" class="text-4xl font-extrabold tracking-wider text-white tabular-nums">00:00</div>
+                <div id="status-text" class="mt-1 text-xs uppercase tracking-[0.16em] text-neutral-400 font-medium">
+                    Ready — Studio Vocal Clarity
+                </div>
+                <div class="w-full max-w-[260px] h-2 rounded-full bg-black/35 overflow-hidden mt-3 border border-white/5">
+                    <div id="level-bar" class="h-full w-0 bg-[#1db9c3] transition-[width] duration-75"></div>
+                </div>
+                <button id="main-preset-chip" type="button" class="mt-2.5 text-[11px] text-neutral-200 bg-white/5 hover:bg-white/10 border border-white/15 px-3.5 py-1.5 rounded-full flex items-center gap-1.5 transition">
+                    <span class="text-neutral-400">Preset:</span>
+                    <strong id="main-preset-name" class="text-[#1db9c3]">Original (Default Clean)</strong>
+                    <span id="main-lock-badge" class="text-[10px] px-1.5 py-0.5 rounded-full bg-white/10 text-neutral-200">5/16</span>
+                </button>
+            </div>
+
+            <!-- STOP | STAR | REPLAY Row -->
+            <div class="grid grid-cols-3 gap-3 place-items-center my-3">
+                <button id="stop-btn" type="button" class="circle-btn w-24 h-24 sm:w-28 sm:h-28" disabled>
+                    <span class="w-6 h-6 border-[3px] border-white rounded-[3px] mb-1.5"></span>
+                    <span class="text-[11px] font-bold tracking-wider">STOP</span>
+                </button>
+
+                <button id="star-btn" type="button" class="circle-btn w-24 h-24 sm:w-28 sm:h-28" disabled>
+                    <svg id="star-icon" class="w-7 h-7 mb-1 text-white transition-colors" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l2.036 6.185a1 1 0 00.95.69h6.5c.969 0 1.371 1.24.588 1.81l-5.258 3.82a1 1 0 00-.364 1.118l2.036 6.185c.3.921-.755 1.688-1.538 1.118l-5.258-3.82a1 1 0 00-1.175 0l-5.258 3.82c-.783.57-1.838-.197-1.538-1.118l2.036-6.185a1 1 0 00-.364-1.118L2.98 10.922c-.783-.57-.38-1.81.588-1.81h6.5a1 1 0 00.95-.69l2.036-6.185z"/>
+                    </svg>
+                    <span id="star-label" class="text-[11px] font-bold tracking-wider">STAR</span>
+                </button>
+
+                <button id="replay-btn" type="button" class="circle-btn w-24 h-24 sm:w-28 sm:h-28" disabled>
+                    <svg class="w-7 h-7 mb-1 text-white" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                    </svg>
+                    <span class="text-[11px] font-bold tracking-wider">REPLAY</span>
+                </button>
+            </div>
+
+            <!-- RECORD Button -->
+            <div class="flex flex-col items-center pb-2">
+                <button id="record-btn" type="button" class="circle-btn w-36 h-36 sm:w-40 sm:h-40">
+                    <svg class="w-12 h-14 mb-1" viewBox="0 0 64 80" fill="none">
+                        <rect x="18" y="4" width="28" height="44" rx="14" fill="#ef4444" stroke="#ffffff" stroke-width="3.5"/>
+                        <path d="M22 19C25 15 29 23 32 19C35 15 39 23 42 19" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
+                        <path d="M22 29C25 25 29 33 32 29C35 25 39 33 42 29" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
+                        <path d="M10 36C10 48.15 19.85 58 32 58C44.15 58 54 48.15 54 36" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+                        <path d="M32 58V73M19 73H45" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+                    </svg>
+                    <span id="record-label" class="text-xs font-extrabold tracking-[0.16em] text-[#111827]">RECORD</span>
+                </button>
+            </div>
+        </main>
+
+        <!-- RECORDINGS SCREEN -->
+        <section id="recordings-screen" class="screen-view screen-hidden">
+            <div class="app-header">
+                <button id="recordings-back-btn" type="button" class="flex items-center gap-2 text-white font-bold text-base">
+                    <span class="text-xl leading-none">&lsaquo;</span>
+                    <span>Recordings</span>
+                </button>
+                <div class="flex items-center gap-2">
+                    <button id="load-mp3-btn" type="button" class="px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-200 text-[10px] font-extrabold">
+                        Load MP3 (Pro)
+                    </button>
+                    <span id="recordings-tier-badge" class="text-[10px] px-2.5 py-1 rounded-full bg-white/10 text-neutral-200 font-semibold uppercase">
+                        GUEST (5/16)
+                    </span>
+                </div>
+            </div>
+            <input id="mp3-file-input" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg" class="hidden">
+
+            <div id="recordings-list" class="flex-1 overflow-y-auto px-3.5 py-3.5 space-y-3 safe-bottom"></div>
+        </section>
+
+        <!-- SETTINGS SCREEN -->
+        <section id="settings-screen" class="screen-view screen-hidden">
+            <div class="app-header">
+                <button id="settings-back-btn" type="button" class="flex items-center gap-2 text-white font-bold text-base">
+                    <span class="text-xl leading-none">&lsaquo;</span>
+                    <span>Settings</span>
+                </button>
+                <button id="settings-reset-btn" type="button" class="text-xs px-2.5 py-1 rounded-lg bg-white/10 text-neutral-200 hover:bg-white/15">
+                    Reset
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto px-4 py-4 space-y-4 safe-bottom">
+                <div class="rounded-2xl bg-[#272727] border border-white/10 p-3.5 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs uppercase tracking-wider text-neutral-400 font-bold">Quick Studio Presets</span>
+                        <button id="settings-all-presets-btn" type="button" class="text-[11px] text-[#1db9c3] font-semibold">View All 16</button>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" data-quick-preset="original" class="quick-preset-chip px-2.5 py-1.5 rounded-xl bg-white/10 text-xs text-white font-medium hover:bg-white/20">Original</button>
+                        <button type="button" data-quick-preset="basic_echo" class="quick-preset-chip px-2.5 py-1.5 rounded-xl bg-white/10 text-xs text-white font-medium hover:bg-white/20">Basic Echo</button>
+                        <button type="button" data-quick-preset="studio_vocal" class="quick-preset-chip px-2.5 py-1.5 rounded-xl bg-white/10 text-xs text-white font-medium hover:bg-white/20">Studio Vocal</button>
+                        <button type="button" data-quick-preset="warm_radio" class="quick-preset-chip px-2.5 py-1.5 rounded-xl bg-white/10 text-xs text-white font-medium hover:bg-white/20">Warm Radio &#128274;</button>
+                    </div>
+                </div>
+
+                <div class="rounded-2xl bg-[#272727] border border-white/10 p-3.5 flex items-center justify-between">
+                    <div>
+                        <div class="text-sm font-semibold text-white">Record button</div>
+                        <div id="setting-record-mode-desc" class="text-xs text-neutral-400">Tap to start / stop</div>
+                    </div>
+                    <button id="setting-record-mode-btn" type="button" class="px-3 py-1.5 rounded-xl bg-white/10 text-xs font-bold text-[#1db9c3]">
+                        TAP
+                    </button>
+                </div>
+
+                <div class="rounded-2xl bg-[#272727] border border-white/10 divide-y divide-white/10 overflow-hidden">
+                    <div class="px-4 py-2.5 bg-white/5 flex items-center justify-between">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-neutral-300">Sound Effects</span>
+                        <span class="text-[10px] text-[#1db9c3] font-semibold">Studio Vocal Clarity</span>
+                    </div>
+
+                    <div class="p-3.5 flex items-center justify-between gap-3">
+                        <div>
+                            <div class="text-sm font-semibold text-white">Echo effect</div>
+                            <div class="text-xs text-neutral-400">Refined echo on playback &amp; export</div>
+                        </div>
+                        <button id="toggle-echo-btn" type="button" class="toggle-track active" aria-label="Echo effect">
+                            <span class="toggle-thumb"></span>
+                        </button>
+                    </div>
+
+                    <button id="open-volume-modal-btn" type="button" class="w-full p-3.5 flex items-center justify-between text-left hover:bg-white/5">
+                        <div>
+                            <div class="text-sm font-semibold text-white">Echo volume</div>
+                            <div class="text-xs text-neutral-400">Volume of each echo (default 14%)</div>
+                        </div>
+                        <span id="setting-echo-volume-val" class="text-xs font-bold text-[#1db9c3]">14%</span>
+                    </button>
+
+                    <button id="open-delay-modal-btn" type="button" class="w-full p-3.5 flex items-center justify-between text-left hover:bg-white/5">
+                        <div>
+                            <div class="text-sm font-semibold text-white">Echo delay</div>
+                            <div class="text-xs text-neutral-400">Delay before echo (default 0.18s)</div>
+                        </div>
+                        <span id="setting-echo-delay-val" class="text-xs font-bold text-[#1db9c3]">0.18s</span>
+                    </button>
+
+                    <div class="p-3.5 flex items-center justify-between gap-3">
+                        <div>
+                            <div class="text-sm font-semibold text-white">Studio warmth &amp; clarity</div>
+                            <div class="text-xs text-neutral-400">De-mud, presence &amp; compressor</div>
+                        </div>
+                        <button id="toggle-warmth-btn" type="button" class="toggle-track active" aria-label="Studio warmth and clarity">
+                            <span class="toggle-thumb"></span>
+                        </button>
+                    </div>
+
+                    <div class="p-3.5 flex items-center justify-between gap-3">
+                        <div>
+                            <div class="text-sm font-semibold text-white">Studio reverb</div>
+                            <div class="text-xs text-neutral-400">Subtle 5% room ambience</div>
+                        </div>
+                        <button id="toggle-reverb-btn" type="button" class="toggle-track active" aria-label="Studio reverb">
+                            <span class="toggle-thumb"></span>
+                        </button>
+                    </div>
+
+                    <div class="p-3.5 flex items-center justify-between gap-3">
+                        <div>
+                            <div class="text-sm font-semibold text-white">Mic noise suppression</div>
+                            <div class="text-xs text-neutral-400">Browser DSP + AGC</div>
+                        </div>
+                        <button id="toggle-noise-btn" type="button" class="toggle-track active" aria-label="Mic noise suppression">
+                            <span class="toggle-thumb"></span>
+                        </button>
+                    </div>
+
+                    <div class="p-3.5 flex items-center justify-between gap-3">
+                        <div>
+                            <div class="text-sm font-semibold text-white">Low-cut hum filter</div>
+                            <div class="text-xs text-neutral-400">85 Hz rumble removal</div>
+                        </div>
+                        <button id="toggle-lowcut-btn" type="button" class="toggle-track active" aria-label="Low-cut hum filter">
+                            <span class="toggle-thumb"></span>
+                        </button>
+                    </div>
+
+                    <div class="p-3.5 flex items-center justify-between gap-3">
+                        <div>
+                            <div class="text-sm font-semibold text-white">Test Mic / Monitor</div>
+                            <div class="text-xs text-neutral-400">Use headphones to avoid feedback</div>
+                        </div>
+                        <button id="toggle-monitor-btn" type="button" class="toggle-track" aria-label="Test mic monitor">
+                            <span class="toggle-thumb"></span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="rounded-2xl bg-[#272727] border border-white/10 p-3.5 space-y-2.5">
+                    <div class="text-xs font-bold uppercase tracking-wider text-neutral-400">Export Format</div>
+                    <select id="settings-format-select" class="w-full rounded-xl bg-[#1c1c1c] border border-white/15 px-3 py-2.5 text-xs text-white">
+                        <option value="wav">WAV (16-bit Lossless PCM — Default)</option>
+                        <option value="mp3_note">MP3 (Requires external encoder — Exports safe WAV)</option>
+                    </select>
+                </div>
+            </div>
+        </section>
+
+        <!-- SUBSCRIPTION PLANS SCREEN -->
+        <section id="plans-screen" class="screen-view screen-hidden">
+            <div class="app-header">
+                <button id="plans-back-btn" type="button" class="flex items-center gap-2 text-white font-bold text-base">
+                    <span class="text-xl leading-none">&lsaquo;</span>
+                    <span>Subscription Plans</span>
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto px-4 py-4 space-y-3 safe-bottom">
+                <div class="rounded-2xl bg-[#272727] border border-white/10 p-4">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-sm font-bold text-white">Guest (No Login)</h2>
+                        <span class="text-xs px-2 py-0.5 rounded-full bg-white/10 text-neutral-300">5/16 Unlocked</span>
+                    </div>
+                    <p class="text-xs text-neutral-400 mt-1">Original (Default Clean), Basic Clean Echo, Warm Room Echo, Studio Vocal Clarity &amp; Advanced Studio Echo + direct WAV downloads.</p>
+                </div>
+
+                <div class="rounded-2xl bg-[#272727] border border-[#1db9c3]/40 p-4">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-sm font-bold text-[#1db9c3]">Free Gmail Account</h2>
+                        <span class="text-xs px-2 py-0.5 rounded-full bg-[#1db9c3]/20 text-[#1db9c3]">10/16 Unlocked</span>
+                    </div>
+                    <p class="text-xs text-neutral-300 mt-1">Adds Warm Radio Booth, Concert Hall Echo, Podcast Pro Voice, Deep Slapback Delay &amp; Bright YouTube Creator.</p>
+                </div>
+
+                <div class="rounded-2xl bg-[#272727] border border-amber-400/50 p-4 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-sm font-bold text-amber-300">Pro Subscriber (Admin Activated)</h2>
+                        <span class="text-xs px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200">16/16 Unlocked</span>
+                    </div>
+                    <p class="text-xs text-neutral-200">Unlocks all 16 categorized presets (Echo, Studio &amp; Podcast, Voice Changers) + <strong>Load MP3 / Audio</strong> with Echo export.</p>
+                    <div class="text-[11px] text-neutral-300">Durations: 1 Month &bull; 6 Months &bull; 1 Year &bull; Lifetime</div>
+                    <div class="grid grid-cols-3 gap-1.5 pt-1 text-center text-xs font-bold">
+                        <a href="https://wa.me/97430742973?text=Hello%20Shakil%20Rain%2C%20I%20want%20to%20subscribe%20to%20SRAIN%20ECHO%20Pro%20(1M%2F6M%2F1Y%2FLifetime)." target="_blank" rel="noopener" class="py-2 rounded-xl bg-emerald-600 text-white">
+                            WhatsApp
+                        </a>
+                        <a href="tel:+97430742973" class="py-2 rounded-xl bg-[#1db9c3] text-[#111]">
+                            Call
+                        </a>
+                        <a href="mailto:shakilrain85@gmail.com?subject=SRAIN%20ECHO%20Pro%20Subscription%20Request&body=Hello%20Shakil%20Rain%2C%20please%20activate%20SRAIN%20ECHO%20Pro%20for%20my%20Gmail%20account." class="py-2 rounded-xl bg-white/10 text-white">
+                            Gmail
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ABOUT & CONTACT SCREEN -->
+        <section id="about-screen" class="screen-view screen-hidden">
+            <div class="app-header">
+                <button id="about-back-btn" type="button" class="flex items-center gap-2 text-white font-bold text-base">
+                    <span class="text-xl leading-none">&lsaquo;</span>
+                    <span>About &amp; Contact</span>
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto px-4 py-4 space-y-4 safe-bottom">
+                <div class="rounded-2xl bg-[#272727] border border-white/10 p-4 space-y-2">
+                    <div class="text-xs uppercase tracking-wider text-[#1db9c3] font-bold">Creator &amp; Support</div>
+                    <div class="text-lg font-extrabold text-white">Shakil Rain</div>
+                    <div class="text-xs text-neutral-300">Phone / WhatsApp: <strong class="text-white">+974 3074 2973</strong></div>
+                    <div class="text-xs text-neutral-300">Gmail: <strong class="text-white">shakilrain85@gmail.com</strong></div>
+                    <div class="grid grid-cols-3 gap-1.5 pt-2 text-xs font-bold text-center">
+                        <a href="https://wa.me/97430742973?text=Hello%20Shakil%20Rain%2C%20I%20need%20SRAIN%20ECHO%20subscription%20support." target="_blank" rel="noopener" class="py-2 rounded-xl bg-emerald-600 text-white">WhatsApp</a>
+                        <a href="tel:+97430742973" class="py-2 rounded-xl bg-white/10 text-white">Call</a>
+                        <a href="mailto:shakilrain85@gmail.com?subject=SRAIN%20ECHO%20Plan%20Inquiry&body=Hello%20Shakil%20Rain%2C%20I%20would%20like%20to%20request%20a%20SRAIN%20ECHO%20plan." class="py-2 rounded-xl bg-[#1db9c3] text-[#111]">Email</a>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 pt-1 text-xs font-bold">
+                        <button id="copy-phone-btn" type="button" class="py-2 rounded-xl bg-white/10 text-white hover:bg-white/15">Copy Phone</button>
+                        <button id="copy-email-btn" type="button" class="py-2 rounded-xl bg-white/10 text-white hover:bg-white/15">Copy Gmail</button>
+                    </div>
+                </div>
+
+                <div class="rounded-2xl bg-[#272727] border border-white/10 p-4 space-y-2.5">
+                    <div class="text-xs uppercase tracking-wider text-neutral-400 font-bold">Community Metrics</div>
+                    <div class="grid grid-cols-3 gap-2 text-center">
+                        <div class="rounded-xl bg-[#1c1c1c] p-2.5">
+                            <div id="about-stat-total" class="text-base font-bold text-white">0</div>
+                            <div class="text-[10px] text-neutral-400">Users</div>
+                        </div>
+                        <div class="rounded-xl bg-[#1c1c1c] p-2.5">
+                            <div id="about-stat-gmail" class="text-base font-bold text-sky-300">0</div>
+                            <div class="text-[10px] text-neutral-400">Gmail</div>
+                        </div>
+                        <div class="rounded-xl bg-[#1c1c1c] p-2.5">
+                            <div id="about-stat-pro" class="text-base font-bold dynamic-accent-text">0</div>
+                            <div class="text-[10px] text-neutral-400">Pro</div>
+                        </div>
+                        <div class="rounded-xl bg-[#1c1c1c] p-2.5">
+                            <div id="about-stat-lifetime" class="text-base font-bold text-amber-300">0</div>
+                            <div class="text-[10px] text-neutral-400">Lifetime</div>
+                        </div>
+                        <div class="rounded-xl bg-[#1c1c1c] p-2.5">
+                            <div id="about-stat-free" class="text-base font-bold text-neutral-200">0</div>
+                            <div class="text-[10px] text-neutral-400">Free</div>
+                        </div>
+                        <div class="rounded-xl bg-[#1c1c1c] p-2.5">
+                            <div id="about-stat-otp" class="text-base font-bold text-amber-300">0</div>
+                            <div class="text-[10px] text-neutral-400">OTP Used</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ADMIN CONTROL PANEL (~80% Viewport Modal Sheet) -->
+        <div id="admin-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
+            <div class="admin-modal-sheet">
+                <div class="app-header">
+                    <button id="admin-back-btn" type="button" class="flex items-center gap-2 text-white font-bold text-base">
+                        <span class="text-xl leading-none">&lsaquo;</span>
+                        <span>Admin Control Panel</span>
+                    </button>
+                    <div class="flex items-center gap-2">
+                        <button id="admin-logout-btn" type="button" class="text-xs px-2.5 py-1 rounded-lg bg-red-950/70 text-red-200 border border-red-500/30 font-semibold">
+                            Lock
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex-1 overflow-y-auto px-4 py-4 space-y-4 safe-bottom">
+                    <!-- Explicit Admin Identity Header -->
+                    <div class="rounded-2xl bg-amber-500/10 border border-amber-400/40 p-3.5 flex flex-wrap items-start justify-between gap-3">
+                        <div class="min-w-0 space-y-1">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-400 text-[#111]">ADMIN ACTIVE — 16/16 UNLOCKED</span>
+                                <span id="admin-session-time" class="text-[10px] text-amber-200/80 tabular-nums">--:--:--</span>
+                            </div>
+                            <div class="text-sm font-bold text-white">Operator: Shakil Rain <span class="text-amber-300 font-semibold">(admin)</span></div>
+                            <div class="text-[11px] text-neutral-300">+974 3074 2973 &bull; shakilrain85@gmail.com</div>
+                        </div>
+                        <button id="admin-exit-btn" type="button" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] font-bold text-white shrink-0">
+                            Exit Admin
+                        </button>
+                    </div>
+
+                    <!-- KPI Cards -->
+                    <div class="grid grid-cols-4 gap-1.5">
+                        <div class="rounded-xl bg-[#272727] border border-white/10 p-2 text-center">
+                            <div id="admin-stat-total" class="text-base font-bold text-white">0</div>
+                            <div class="text-[9px] text-neutral-400 uppercase mt-0.5">Users</div>
+                        </div>
+                        <div class="rounded-xl bg-[#272727] border border-white/10 p-2 text-center">
+                            <div id="admin-stat-gmail" class="text-base font-bold text-sky-300">0</div>
+                            <div class="text-[9px] text-neutral-400 uppercase mt-0.5">Gmail Logins</div>
+                        </div>
+                        <div class="rounded-xl bg-[#272727] border border-white/10 p-2 text-center">
+                            <div id="admin-stat-pro" class="text-base font-bold dynamic-accent-text">0</div>
+                            <div class="text-[9px] text-neutral-400 uppercase mt-0.5">Subscribed</div>
+                        </div>
+                        <div class="rounded-xl bg-[#272727] border border-white/10 p-2 text-center">
+                            <div id="admin-stat-free" class="text-base font-bold text-neutral-200">0</div>
+                            <div class="text-[9px] text-neutral-400 uppercase mt-0.5">Normal (Free)</div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between text-[11px] text-neutral-400 px-1">
+                        <span>Lifetime Subs: <strong id="admin-stat-lifetime" class="text-amber-300">0</strong></span>
+                        <span>OTP Resets Used: <strong id="admin-stat-otp" class="text-amber-300">0</strong></span>
+                    </div>
+
+                    <!-- Live Branding, Icon Style & Notification Banner -->
+                    <div class="rounded-2xl bg-[#272727] border border-white/10 p-3.5 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold uppercase tracking-wider text-amber-300">Live Branding, Icon Style &amp; Notification</span>
+                            <label class="flex items-center gap-1.5 text-[11px] text-neutral-200 cursor-pointer">
+                                <input id="admin-banner-enabled" type="checkbox" class="accent-[#1db9c3]" checked>
+                                <span>Banner ON</span>
+                            </label>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <input id="admin-title-input" type="text" placeholder="App Title (e.g. SRAIN ECHO)" class="w-full rounded-xl bg-[#1c1c1c] border border-white/15 px-3 py-2 text-xs text-white">
+                            <input id="admin-banner-input" type="text" placeholder="Notification banner text" class="w-full rounded-xl bg-[#1c1c1c] border border-white/15 px-3 py-2 text-xs text-white">
+                            <select id="admin-icon-style-select" class="w-full rounded-xl bg-[#1c1c1c] border border-white/15 px-3 py-2 text-xs text-white">
+                                <option value="classic">Icon Style: Classic Circle</option>
+                                <option value="pill">Icon Style: Soft Pill</option>
+                                <option value="studio">Icon Style: Studio Ring</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button type="button" data-accent="#1db9c3" class="accent-swatch w-7 h-7 rounded-full bg-[#1db9c3] border-2 border-white/40"></button>
+                            <button type="button" data-accent="#10b981" class="accent-swatch w-7 h-7 rounded-full bg-[#10b981] border-2 border-white/40"></button>
+                            <button type="button" data-accent="#f59e0b" class="accent-swatch w-7 h-7 rounded-full bg-[#f59e0b] border-2 border-white/40"></button>
+                            <button type="button" data-accent="#3b82f6" class="accent-swatch w-7 h-7 rounded-full bg-[#3b82f6] border-2 border-white/40"></button>
+                            <input id="admin-accent-input" type="color" value="#1db9c3" class="w-9 h-7 rounded bg-transparent cursor-pointer">
+                            <button id="admin-save-branding-btn" type="button" class="ml-auto px-3 py-1.5 rounded-xl bg-[#1db9c3] text-[#111] text-xs font-bold">
+                                Apply
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Pre-Authorize Gmail Subscription -->
+                    <div class="rounded-2xl bg-[#272727] border border-white/10 p-3.5 space-y-2">
+                        <div class="text-xs font-bold uppercase tracking-wider text-neutral-300">Activate / Pre-Authorize Gmail Client</div>
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <input id="admin-grant-email" type="email" placeholder="user@gmail.com" class="flex-1 rounded-xl bg-[#1c1c1c] border border-white/15 px-3 py-2 text-xs text-white">
+                            <select id="admin-grant-plan" class="rounded-xl bg-[#1c1c1c] border border-white/15 px-2.5 py-2 text-xs text-white">
+                                <option value="free">Free</option>
+                                <option value="1m">1 Month</option>
+                                <option value="6m">6 Months</option>
+                                <option value="1y">1 Year</option>
+                                <option value="lifetime" selected>Lifetime</option>
+                            </select>
+                            <button id="admin-grant-btn" type="button" class="px-4 py-2 rounded-xl bg-amber-400 text-[#111] text-xs font-bold shrink-0">
+                                Save Grant
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Search & Filter Chips -->
+                    <div class="space-y-2">
+                        <input id="admin-search-input" type="text" placeholder="Search Gmail, name, username, or plan..." class="w-full rounded-xl bg-[#1c1c1c] border border-white/15 px-3 py-2 text-xs text-white">
+                        <div class="flex gap-1.5 flex-wrap">
+                            <button type="button" data-admin-filter="all" class="admin-filter-chip px-2.5 py-1 rounded-full bg-[#1db9c3] text-[#111] text-[11px] font-bold">All</button>
+                            <button type="button" data-admin-filter="pro" class="admin-filter-chip px-2.5 py-1 rounded-full bg-white/10 text-neutral-200 text-[11px] font-semibold">Subscribed (Pro)</button>
+                            <button type="button" data-admin-filter="free" class="admin-filter-chip px-2.5 py-1 rounded-full bg-white/10 text-neutral-200 text-[11px] font-semibold">Normal (Free)</button>
+                            <button type="button" data-admin-filter="lifetime" class="admin-filter-chip px-2.5 py-1 rounded-full bg-white/10 text-neutral-200 text-[11px] font-semibold">Lifetime</button>
+                        </div>
+                    </div>
+
+                    <div id="admin-users-list" class="space-y-2.5"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- LARGER AUTH MODAL (Profile Card + Google/Gmail Picker + 3 Tabs) -->
+        <div id="auth-modal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3">
+            <div class="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-3xl bg-[#252525] border border-white/15 p-5 space-y-4 shadow-2xl">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-base font-extrabold text-white">SRAIN ECHO Account</h2>
+                    <button id="auth-modal-close" type="button" class="text-neutral-400 hover:text-white text-xl leading-none">&times;</button>
+                </div>
+
+                <!-- Prominent Profile Card -->
+                <div id="auth-profile-card" class="rounded-2xl bg-[#1b2224] border border-[#1db9c3]/35 p-4 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div id="auth-profile-avatar" class="w-12 h-12 rounded-2xl bg-[#1db9c3] text-[#111] flex items-center justify-center text-lg font-extrabold shrink-0">G</div>
+                        <div class="min-w-0">
+                            <div id="auth-profile-name" class="text-sm font-extrabold text-white truncate">Guest Studio User</div>
+                            <div id="auth-profile-email" class="text-xs text-neutral-300 truncate">Not connected to Gmail</div>
+                            <div class="flex items-center gap-1.5 mt-1 flex-wrap">
+                                <span id="auth-profile-provider" class="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-neutral-200 font-semibold">GUEST</span>
+                                <span id="auth-profile-tier" class="text-[10px] px-2 py-0.5 rounded-full bg-[#1db9c3]/20 text-[#1db9c3] font-bold">5/16 PRESETS</span>
+                            </div>
+                        </div>
+                    </div>
+                    <button id="auth-signout-btn" type="button" class="hidden px-3 py-1.5 rounded-xl bg-red-950/70 text-red-200 border border-red-500/30 text-xs font-bold shrink-0">
+                        Sign Out
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-3 gap-1 bg-[#1b1b1b] p-1 rounded-xl text-xs font-semibold">
+                    <button id="auth-tab-login" type="button" class="py-2 rounded-lg bg-[#1db9c3] text-[#111]">Login</button>
+                    <button id="auth-tab-register" type="button" class="py-2 rounded-lg text-neutral-300">Create</button>
+                    <button id="auth-tab-otp" type="button" class="py-2 rounded-lg text-neutral-300">OTP (2x)</button>
+                </div>
+
+                <!-- Tab 1: Login -->
+                <div id="auth-panel-login" class="space-y-3">
+                    <button id="google-gis-btn" type="button" class="w-full py-3 rounded-2xl bg-white text-[#111] text-xs font-extrabold flex items-center justify-center gap-2 hover:bg-neutral-100 transition shadow">
+                        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.5-1.14 2.77-2.4 3.62v3.01h3.88c2.27-2.09 3.54-5.17 3.54-8.87z"/>
+                            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.01c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.26v3.1C3.23 21.3 7.31 24 12 24z"/>
+                            <path fill="#FBBC05" d="M5.28 14.28c-.24-.72-.38-1.49-.38-2.28s.14-1.56.38-2.28V6.62H1.26A11.97 11.97 0 000 12c0 1.94.46 3.77 1.26 5.38l4.02-3.1z"/>
+                            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.23 2.7 1.26 6.62l4.02 3.1c.95-2.85 3.6-4.96 6.72-4.96z"/>
+                        </svg>
+                        <span id="google-gis-label">Auto-Connect Google / Gmail</span>
+                    </button>
+
+                    <!-- Saved Gmail Account Chooser -->
+                    <div id="google-account-picker" class="hidden rounded-2xl bg-[#1b1b1b] border border-white/10 p-2.5 space-y-1.5">
+                        <div class="text-[10px] uppercase tracking-wider text-neutral-400 font-bold px-1">Remembered Gmail Accounts (1-Tap Re-Connect)</div>
+                        <div id="google-account-list" class="space-y-1"></div>
+                    </div>
+
+                    <input id="login-identifier" type="text" placeholder="Gmail or Username" class="w-full rounded-xl bg-[#1b1b1b] border border-white/15 px-3.5 py-2.5 text-xs text-white">
+                    <input id="login-password" type="password" placeholder="Password" class="w-full rounded-xl bg-[#1b1b1b] border border-white/15 px-3.5 py-2.5 text-xs text-white">
+                    <button id="login-submit-btn" type="button" class="w-full py-2.5 rounded-xl bg-[#1db9c3] text-[#111] text-xs font-extrabold">
+                        Sign In
+                    </button>
+                    <div class="pt-2 border-t border-white/10 space-y-2">
+                        <input id="gmail-quick-input" type="email" placeholder="Connect Gmail (name@gmail.com)" class="w-full rounded-xl bg-[#1b1b1b] border border-white/15 px-3.5 py-2 text-xs text-white">
+                        <button id="gmail-quick-btn" type="button" class="w-full py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white">
+                            Connect Gmail Account
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tab 2: Create Account -->
+                <div id="auth-panel-register" class="hidden space-y-2.5">
+                    <input id="reg-name" type="text" placeholder="Full Name" class="w-full rounded-xl bg-[#1b1b1b] border border-white/15 px-3.5 py-2.5 text-xs text-white">
+                    <input id="reg-gmail" type="email" placeholder="Gmail Address" class="w-full rounded-xl bg-[#1b1b1b] border border-white/15 px-3.5 py-2.5 text-xs text-white">
+                    <input id="reg-mobile" type="tel" placeholder="Mobile Number (optional)" class="w-full rounded-xl bg-[#1b1b1b] border border-white/15 px-3.5 py-2.5 text-xs text-white">
+                    <input id="reg-username" type="text" placeholder="Username" class="w-full rounded-xl bg-[#1b1b1b] border border-white/15 px-3.5 py-2.5 text-xs text-white">
+                    <input id="reg-password" type="password" placeholder="Password (min 4 chars)" class="w-full rounded-xl bg-[#1b1b1b] border border-white/15 px-3.5 py-2.5 text-xs text-white">
+                    <button id="reg-submit-btn" type="button" class="w-full py-2.5 rounded-xl bg-[#1db9c3] text-[#111] text-xs font-extrabold">
+                        Create Free Account (10/16 Presets)
+                    </button>
+                </div>
+
+                <!-- Tab 3: Forgot Password (Strict 2-Time OTP) -->
+                <div id="auth-panel-otp" class="hidden space-y-2.5">
+                    <div class="flex gap-1.5">
+                        <button id="otp-channel-email" type="button" class="flex-1 py-2 rounded-lg bg-white/15 text-xs font-semibold text-white">Email OTP</button>
+                        <button id="otp-channel-mobile" type="button" class="flex-1 py-2 rounded-lg bg-white/5 text-xs font-semibold text-neutral-300">Mobile OTP</button>
+                    </div>
+                    <input id="otp-identifier" type="text" placeholder="Gmail / Username / Mobile" class="w-full rounded-xl bg-[#1b1b1b] border border-white/15 px-3.5 py-2.5 text-xs text-white">
+                    <div id="otp-remaining-label" class="text-[11px] text-amber-300">Remaining OTP resets: 2 / 2</div>
+                    <div id="otp-delivery-preview" class="hidden rounded-lg bg-[#112428] border border-[#1db9c3]/40 px-3 py-2 text-[11px] text-cyan-100"></div>
+                    <button id="otp-send-btn" type="button" class="w-full py-2 rounded-xl bg-white/10 text-xs font-bold text-white">
+                        Send OTP Code
+                    </button>
+                    <input id="otp-code-input" type="text" placeholder="Enter 6-digit OTP" class="w-full rounded-xl bg-[#1b1b1b] border border-white/15 px-3.5 py-2.5 text-xs text-white">
+                    <input id="otp-new-password" type="password" placeholder="New Password" class="w-full rounded-xl bg-[#1b1b1b] border border-white/15 px-3.5 py-2.5 text-xs text-white">
+                    <button id="otp-reset-btn" type="button" class="w-full py-2.5 rounded-xl bg-amber-400 text-[#111] text-xs font-extrabold">
+                        Verify OTP &amp; Reset Password
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ADMIN LOGIN MODAL -->
+        <div id="admin-login-modal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+            <div class="w-full max-w-xs rounded-2xl bg-[#252525] border border-amber-400/30 p-4 space-y-3 shadow-2xl">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-sm font-bold text-amber-300">Admin Control Login</h2>
+                    <button id="admin-login-close" type="button" class="text-neutral-400 hover:text-white text-lg leading-none">&times;</button>
+                </div>
+                <div class="text-[11px] text-neutral-300 bg-white/5 rounded-xl px-3 py-2">
+                    Unlocks <strong>16/16 Presets</strong> + Client Permissions &amp; Branding.
+                </div>
+                <input id="admin-user-input" type="text" placeholder="Username (admin)" class="w-full rounded-xl bg-[#1b1b1b] border border-white/15 px-3 py-2 text-xs text-white">
+                <input id="admin-pass-input" type="password" placeholder="Password" class="w-full rounded-xl bg-[#1b1b1b] border border-white/15 px-3 py-2 text-xs text-white">
+                <button id="admin-login-submit" type="button" class="w-full py-2.5 rounded-xl bg-amber-400 text-[#111] text-xs font-bold">
+                    Unlock Admin Panel
+                </button>
+            </div>
+        </div>
+
+        <!-- RADIO PICKER MODAL (Echo Volume / Delay) -->
+        <div id="radio-modal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+            <div class="w-full max-w-xs rounded-2xl bg-[#252525] border border-white/15 overflow-hidden shadow-2xl">
+                <div id="radio-modal-title" class="px-4 py-3 text-sm font-bold text-[#1db9c3] border-b border-[#1db9c3]/40">
+                    Echo volume
+                </div>
+                <div id="radio-modal-options" class="max-h-72 overflow-y-auto divide-y divide-white/5"></div>
+                <button id="radio-modal-cancel" type="button" class="w-full py-3 text-xs font-bold text-neutral-200 hover:bg-white/5 border-t border-white/10">
+                    Cancel
+                </button>
+            </div>
+        </div>
+
+        <!-- SAVE & EXPORT STUDIO MODAL -->
+        <div id="export-modal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+            <div class="w-full max-w-sm rounded-2xl bg-[#252525] border border-white/15 p-4 space-y-3 shadow-2xl">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-sm font-bold text-white">Save &amp; Export Studio</h2>
+                    <button id="export-modal-close" type="button" class="text-neutral-400 hover:text-white text-lg leading-none">&times;</button>
+                </div>
+
+                <div id="export-rec-title" class="text-xs text-[#1db9c3] font-semibold truncate">Recording</div>
+
+                <select id="export-preset-select" class="w-full rounded-xl bg-[#1b1b1b] border border-white/15 px-3 py-2 text-xs text-white"></select>
+                <div id="export-estimate-line" class="text-[11px] text-neutral-400">WAV 16-bit PCM &bull; Estimated size: ~0.0 MB</div>
+                <div class="text-[10px] text-neutral-400 bg-white/5 rounded-lg px-2.5 py-1.5">
+                    Safe WAV export: Native MP3 encoding requires an external encoder (e.g. lamejs), so exports save as valid 16-bit WAV.
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="export-audition-btn" type="button" class="py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white">
+                        A/B Audition
+                    </button>
+                    <button id="export-download-btn" type="button" class="py-2 rounded-xl bg-[#1db9c3] text-[#111] text-xs font-bold">
+                        Download .WAV
+                    </button>
+                </div>
+
+                <button id="export-gmail-share-btn" type="button" class="w-full py-2.5 rounded-xl bg-amber-400 text-[#111] text-xs font-extrabold">
+                    Gmail Share (Share / Compose Mail)
+                </button>
+            </div>
+        </div>
+
+        <!-- CATEGORIZED PRESET LOCK / RADIO PICKER MODAL -->
+        <div id="preset-lock-modal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+            <div class="w-full max-w-xs rounded-2xl bg-[#252525] border border-white/15 overflow-hidden shadow-2xl">
+                <div class="px-4 py-3 text-sm font-bold text-[#1db9c3] border-b border-[#1db9c3]/40 flex items-center justify-between">
+                    <span>Studio Presets (16)</span>
+                    <button id="preset-lock-close" type="button" class="text-neutral-400 hover:text-white text-lg leading-none">&times;</button>
+                </div>
+                <div id="preset-lock-options" class="max-h-80 overflow-y-auto bg-white text-[#111]"></div>
+                <div class="p-3 bg-[#202020] border-t border-white/10 space-y-2">
+                    <div class="text-[11px] text-neutral-300">Unlock Pro presets &amp; MP3 Echo via Shakil Rain:</div>
+                    <div class="grid grid-cols-3 gap-1.5 text-[11px] font-bold text-center">
+                        <a href="https://wa.me/97430742973?text=Hello%20Shakil%20Rain%2C%20I%20want%20to%20unlock%20SRAIN%20ECHO%20Pro." target="_blank" rel="noopener" class="py-1.5 rounded-lg bg-emerald-600 text-white">WhatsApp</a>
+                        <a href="tel:+97430742973" class="py-1.5 rounded-lg bg-[#1db9c3] text-[#111]">Call</a>
+                        <a href="mailto:shakilrain85@gmail.com?subject=SRAIN%20ECHO%20Pro%20Unlock" class="py-1.5 rounded-lg bg-white/15 text-white">Gmail</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- RENAME MODAL -->
+        <div id="rename-modal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+            <div class="w-full max-w-xs rounded-2xl bg-[#252525] border border-white/15 p-4 space-y-3 shadow-2xl">
+                <h2 class="text-sm font-bold text-white">Rename Recording</h2>
+                <input id="rename-input" type="text" class="w-full rounded-xl bg-[#1b1b1b] border border-white/15 px-3 py-2 text-xs text-white">
+                <div class="flex gap-2">
+                    <button id="rename-cancel-btn" type="button" class="flex-1 py-2 rounded-xl bg-white/10 text-xs font-semibold text-neutral-200">Cancel</button>
+                    <button id="rename-save-btn" type="button" class="flex-1 py-2 rounded-xl bg-[#1db9c3] text-[#111] text-xs font-bold">Save</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- TOAST -->
+        <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-full bg-[#111827] text-white text-xs font-semibold shadow-2xl border border-white/15 whitespace-nowrap max-w-[92vw] truncate"></div>
+    </div>
+
+    <script>
+    (function () {
+        'use strict';
+
+        const SETTINGS_KEY = 'srain_echo_settings_v5';
+        const USERS_KEY = 'srain_echo_users_v1';
+        const GRANTS_KEY = 'srain_echo_grants_v1';
+        const SESSION_KEY = 'srain_echo_session_v1';
+        const LAST_GMAIL_KEY = 'srain_echo_last_gmail_v1';
+        const BRANDING_KEY = 'srain_echo_branding_v1';
+        const DB_NAME = 'SrainEchoDB_v1';
+        const REC_STORE = 'recordings';
+
+        const ADMIN_USER = 'admin';
+        const ADMIN_PASS = 'srain@2026';
+
+        // 16 categorized presets: Guest 5/16 | Free Gmail 10/16 | Pro/Admin 16/16
+        const PRESET_GROUPS = [
+            {
+                label: 'Original',
+                items: [
+                    { id: 'original', name: 'Original (Default Clean)', tier: 'guest', pitch: 1.0, echoMix: 0, delay: 0, feedback: 0, reverb: 0, eq: 'flat' }
+                ]
+            },
+            {
+                label: 'Echo Effects',
+                items: [
+                    { id: 'basic_echo', name: 'Basic Clean Echo', tier: 'guest', pitch: 1.0, echoMix: 0.16, delay: 0.2, feedback: 0.2, reverb: 0.04, eq: 'vocal' },
+                    { id: 'warm_room', name: 'Warm Room Echo', tier: 'guest', pitch: 1.0, echoMix: 0.18, delay: 0.24, feedback: 0.22, reverb: 0.08, eq: 'warm' },
+                    { id: 'advanced_studio', name: 'Advanced Studio Echo', tier: 'guest', pitch: 1.0, echoMix: 0.2, delay: 0.22, feedback: 0.24, reverb: 0.09, eq: 'bright' },
+                    { id: 'concert_hall', name: 'Concert Hall Echo', tier: 'free', pitch: 1.0, echoMix: 0.26, delay: 0.32, feedback: 0.28, reverb: 0.18, eq: 'vocal' },
+                    { id: 'slapback', name: 'Deep Slapback Delay', tier: 'free', pitch: 1.0, echoMix: 0.24, delay: 0.19, feedback: 0.2, reverb: 0.05, eq: 'bright' }
+                ]
+            },
+            {
+                label: 'Studio & Podcast',
+                items: [
+                    { id: 'studio_vocal', name: 'Studio Vocal Clarity', tier: 'guest', pitch: 1.0, echoMix: 0.14, delay: 0.18, feedback: 0.18, reverb: 0.05, eq: 'vocal' },
+                    { id: 'warm_radio', name: 'Warm Radio Booth', tier: 'free', pitch: 0.98, echoMix: 0.12, delay: 0.15, feedback: 0.16, reverb: 0.04, eq: 'radio' },
+                    { id: 'podcast_pro', name: 'Podcast Pro Voice', tier: 'free', pitch: 0.99, echoMix: 0.08, delay: 0.14, feedback: 0.12, reverb: 0.03, eq: 'radio' },
+                    { id: 'yt_creator', name: 'Bright YouTube Creator', tier: 'free', pitch: 1.01, echoMix: 0.11, delay: 0.16, feedback: 0.15, reverb: 0.05, eq: 'bright' },
+                    { id: 'broadcast_studio', name: 'Podcast Studio Broadcast', tier: 'pro', pitch: 0.97, echoMix: 0.1, delay: 0.16, feedback: 0.14, reverb: 0.04, eq: 'radio' },
+                    { id: 'documentary_narrator', name: 'Warm Documentary Narrator', tier: 'pro', pitch: 0.95, echoMix: 0.12, delay: 0.2, feedback: 0.16, reverb: 0.07, eq: 'warm' }
+                ]
+            },
+            {
+                label: 'Voice Changers',
+                items: [
+                    { id: 'deep_bass', name: 'Deep Bass / Radio Host', tier: 'pro', pitch: 0.82, echoMix: 0.14, delay: 0.2, feedback: 0.18, reverb: 0.06, eq: 'warm' },
+                    { id: 'chipmunk_high', name: 'Chipmunk High Pitch', tier: 'pro', pitch: 1.32, echoMix: 0.1, delay: 0.15, feedback: 0.14, reverb: 0.03, eq: 'bright' },
+                    { id: 'robot_synth', name: 'Robotic Synth', tier: 'pro', pitch: 0.9, echoMix: 0.25, delay: 0.11, feedback: 0.32, reverb: 0.05, eq: 'bright' },
+                    { id: 'echo_giant', name: 'Echoing Giant', tier: 'pro', pitch: 0.78, echoMix: 0.3, delay: 0.36, feedback: 0.3, reverb: 0.22, eq: 'vocal' }
+                ]
+            }
+        ];
+
+        const PRESETS = PRESET_GROUPS.reduce(function (acc, g) {
+            g.items.forEach(function (item) {
+                acc.push(Object.assign({ group: g.label }, item));
+            });
+            return acc;
+        }, []);
+
+        function loadJson(key, fallback) {
+            try {
+                const raw = localStorage.getItem(key);
+                return raw ? JSON.parse(raw) : fallback;
+            } catch (_) {
+                return fallback;
+            }
+        }
+
+        function saveJson(key, val) {
+            try {
+                localStorage.setItem(key, JSON.stringify(val));
+            } catch (_) {}
+        }
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function sanitizeName(name) {
+            return String(name || 'SRAIN_Recording').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'SRAIN_Recording';
+        }
+
+        function decodeJwtPayload(token) {
+            try {
+                if (!token || typeof token !== 'string') return null;
+                const parts = token.split('.');
+                if (parts.length < 2) return null;
+                const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+                const json = decodeURIComponent(atob(b64).split('').map(function (c) {
+                    return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+                }).join(''));
+                return JSON.parse(json);
+            } catch (_) {
+                return null;
+            }
+        }
+
+        let settings = Object.assign({
+            recordMode: 'tap',
+            echoEnabled: true,
+            echoVolume: 0.14,
+            echoDelay: 0.18,
+            warmth: true,
+            reverb: true,
+            noiseSuppression: true,
+            lowCutFilter: true,
+            monitorMic: false,
+            exportFormat: 'wav',
+            selectedPresetId: 'original'
+        }, loadJson(SETTINGS_KEY, {}));
+
+        let branding = Object.assign({
+            title: 'EC<span class="text-[#ef4444]">O</span> <span class="text-white">SRAIN</span>',
+            banner: '',
+            bannerEnabled: true,
+            accent: '#1db9c3',
+            iconStyle: 'classic'
+        }, loadJson(BRANDING_KEY, {}));
+
+        let users = loadJson(USERS_KEY, [
+            { name: 'Shakil Rain', gmail: 'shakilrain85@gmail.com', username: 'shakil', password: '', provider: 'gmail', plan: 'lifetime', echoAllowed: true, mp3Allowed: true, otpResets: 0, createdAt: Date.now() }
+        ]);
+        let grants = loadJson(GRANTS_KEY, {
+            'shakilrain85@gmail.com': { plan: 'lifetime', echoAllowed: true, mp3Allowed: true, updatedAt: Date.now() }
+        });
+        let sessionUser = loadJson(SESSION_KEY, null);
+        let lastConnectedGmail = '';
+        try { lastConnectedGmail = localStorage.getItem(LAST_GMAIL_KEY) || ''; } catch (_) {}
+
+        let adminUnlocked = false;
+        let adminSessionStartedAt = null;
+        let adminFilter = 'all';
+
+        let recordings = [];
+        const memoryRecordings = new Map();
+        let db = null;
+
+        let isRecording = false;
+        let mediaRecorder = null;
+        let recChunks = [];
+        let micStream = null;
+        let recStartTime = 0;
+        let timerInterval = null;
+        let currentRecBlob = null;
+        let currentRecDuration = 0;
+        let currentRecId = null;
+
+        let audioCtx = null;
+        let analyser = null;
+        let levelRaf = null;
+        let monitorGain = null;
+        let activeSourceNode = null;
+        let fallbackAudioEl = null;
+
+        let pendingOtp = null;
+        let otpChannel = 'email';
+        let renameTargetId = null;
+        let exportModalRec = null;
+        let lastExportBlob = null;
+        let lastExportFilename = '';
+
+        const dom = {};
+        function toCamel(str) {
+            return str.replace(/-([a-z])/g, function (_, c) { return c.toUpperCase(); });
+        }
+
+        function cacheDom() {
+            const ids = [
+                'app-shell', 'header-auth-btn', 'header-auth-avatar', 'header-auth-label',
+                'app-title-heading', 'tier-pill', 'admin-header-badge', 'menu-btn', 'dropdown-menu',
+                'menu-recordings-btn', 'menu-rec-count', 'menu-settings-btn', 'menu-plans-btn',
+                'menu-about-btn', 'menu-admin-btn', 'announcement-banner', 'error-banner',
+                'error-banner-text', 'retry-mic-btn', 'timer-display', 'status-text',
+                'level-bar', 'main-preset-chip', 'main-preset-name', 'main-lock-badge',
+                'stop-btn', 'star-btn', 'star-icon', 'star-label', 'replay-btn',
+                'record-btn', 'record-label', 'recordings-screen', 'recordings-back-btn',
+                'load-mp3-btn', 'mp3-file-input', 'recordings-tier-badge', 'recordings-list',
+                'settings-screen', 'settings-back-btn', 'settings-reset-btn',
+                'settings-all-presets-btn', 'setting-record-mode-desc', 'setting-record-mode-btn',
+                'toggle-echo-btn', 'open-volume-modal-btn', 'setting-echo-volume-val',
+                'open-delay-modal-btn', 'setting-echo-delay-val', 'toggle-warmth-btn',
+                'toggle-reverb-btn', 'toggle-noise-btn', 'toggle-lowcut-btn',
+                'toggle-monitor-btn', 'settings-format-select', 'plans-screen', 'plans-back-btn',
+                'about-screen', 'about-back-btn', 'about-stat-total', 'about-stat-gmail',
+                'about-stat-pro', 'about-stat-lifetime', 'about-stat-free', 'about-stat-otp',
+                'copy-phone-btn', 'copy-email-btn', 'admin-modal', 'admin-back-btn',
+                'admin-logout-btn', 'admin-session-time', 'admin-exit-btn',
+                'admin-stat-total', 'admin-stat-gmail', 'admin-stat-pro',
+                'admin-stat-lifetime', 'admin-stat-free', 'admin-stat-otp',
+                'admin-banner-enabled', 'admin-title-input', 'admin-banner-input',
+                'admin-icon-style-select', 'admin-accent-input', 'admin-save-branding-btn',
+                'admin-grant-email', 'admin-grant-plan', 'admin-grant-btn',
+                'admin-search-input', 'admin-users-list', 'auth-modal', 'auth-modal-close',
+                'auth-profile-card', 'auth-profile-avatar', 'auth-profile-name',
+                'auth-profile-email', 'auth-profile-provider', 'auth-profile-tier',
+                'auth-signout-btn', 'auth-tab-login', 'auth-tab-register', 'auth-tab-otp',
+                'auth-panel-login', 'auth-panel-register', 'auth-panel-otp',
+                'google-gis-btn', 'google-gis-label', 'google-account-picker',
+                'google-account-list', 'login-identifier', 'login-password',
+                'login-submit-btn', 'gmail-quick-input', 'gmail-quick-btn',
+                'reg-name', 'reg-gmail', 'reg-mobile', 'reg-username', 'reg-password',
+                'reg-submit-btn', 'otp-channel-email', 'otp-channel-mobile',
+                'otp-identifier', 'otp-remaining-label', 'otp-delivery-preview',
+                'otp-send-btn', 'otp-code-input', 'otp-new-password', 'otp-reset-btn',
+                'admin-login-modal', 'admin-login-close', 'admin-user-input',
+                'admin-pass-input', 'admin-login-submit', 'radio-modal',
+                'radio-modal-title', 'radio-modal-options', 'radio-modal-cancel',
+                'export-modal', 'export-modal-close', 'export-rec-title',
+                'export-preset-select', 'export-estimate-line', 'export-audition-btn',
+                'export-download-btn', 'export-gmail-share-btn', 'preset-lock-modal',
+                'preset-lock-close', 'preset-lock-options', 'rename-modal',
+                'rename-input', 'rename-cancel-btn', 'rename-save-btn', 'toast'
+            ];
+            ids.forEach(function (id) {
+                dom[toCamel(id)] = document.getElementById(id);
+            });
+        }
+
+        let toastTimer = null;
+        function showToast(msg, bg) {
+            try {
+                if (!dom.toast) return;
+                dom.toast.textContent = msg;
+                dom.toast.style.backgroundColor = bg || '#111827';
+                dom.toast.classList.remove('hidden');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(function () {
+                    dom.toast.classList.add('hidden');
+                }, 3600);
+            } catch (_) {}
+        }
+
+        function setErrorBanner(msg) {
+            try {
+                if (!dom.errorBanner || !dom.errorBannerText) return;
+                if (!msg) {
+                    dom.errorBanner.classList.add('hidden');
+                    return;
+                }
+                dom.errorBannerText.textContent = msg;
+                dom.errorBanner.classList.remove('hidden');
+            } catch (_) {}
+        }
+
+        function formatDuration(sec) {
+            const s = Math.max(0, Math.floor(sec || 0));
+            const mins = String(Math.floor(s / 60)).padStart(2, '0');
+            const rem = String(s % 60).padStart(2, '0');
+            return mins + ':' + rem;
+        }
+
+        function getUserRecord(email) {
+            if (!email) return null;
+            const key = String(email).toLowerCase();
+            return users.find(function (u) { return (u.gmail || '').toLowerCase() === key; }) || null;
+        }
+
+        function getUserPlan(email) {
+            if (!email) return 'guest';
+            const key = String(email).toLowerCase();
+            const grant = grants[key];
+            if (grant && grant.plan && grant.plan !== 'free') return 'pro';
+            const u = getUserRecord(key);
+            if (u && u.plan && u.plan !== 'free') return 'pro';
+            return 'free';
+        }
+
+        function getUserPermissions(email) {
+            if (adminUnlocked) return { echoAllowed: true, mp3Allowed: true };
+            if (!email) return { echoAllowed: true, mp3Allowed: false };
+            const key = String(email).toLowerCase();
+            const grant = grants[key] || {};
+            const u = getUserRecord(key) || {};
+            const isPro = getUserPlan(key) === 'pro';
+            return {
+                echoAllowed: grant.echoAllowed !== undefined ? !!grant.echoAllowed : (u.echoAllowed !== undefined ? !!u.echoAllowed : true),
+                mp3Allowed: grant.mp3Allowed !== undefined ? !!grant.mp3Allowed : (u.mp3Allowed !== undefined ? !!u.mp3Allowed : isPro)
+            };
+        }
+
+        function getEffectiveTier() {
+            if (adminUnlocked) return 'pro';
+            if (!sessionUser || !sessionUser.gmail) return 'guest';
+            return getUserPlan(sessionUser.gmail) === 'pro' ? 'pro' : 'free';
+        }
+
+        function isPresetUnlocked(preset) {
+            if (adminUnlocked) return true;
+            const tier = getEffectiveTier();
+            if (preset.tier === 'guest') return true;
+            if (preset.tier === 'free') return tier === 'free' || tier === 'pro';
+            return tier === 'pro';
+        }
+
+        function promptLockedPreset(preset) {
+            showToast('🔒 ' + preset.name + ' is locked — Upgrade to Pro', '#f59e0b');
+            openPresetLockModal(preset.id);
+        }
+
+        function openPresetLockModal(selectedId) {
+            if (!dom.presetLockModal || !dom.presetLockOptions) return;
+            dom.presetLockOptions.innerHTML = '';
+            PRESET_GROUPS.forEach(function (group) {
+                const header = document.createElement('div');
+                header.className = 'px-4 py-1.5 bg-neutral-100 text-[10px] font-extrabold uppercase tracking-wider text-neutral-600 border-b border-neutral-200';
+                header.textContent = group.label;
+                dom.presetLockOptions.appendChild(header);
+
+                group.items.forEach(function (item) {
+                    const p = Object.assign({ group: group.label }, item);
+                    const unlocked = isPresetUnlocked(p);
+                    const active = p.id === selectedId;
+                    const row = document.createElement('button');
+                    row.type = 'button';
+                    row.className = 'w-full px-4 py-2.5 flex items-center justify-between text-left text-xs border-b border-neutral-100 hover:bg-neutral-50 ' + (unlocked ? 'text-neutral-900 font-semibold' : 'text-neutral-500');
+                    const badge = unlocked
+                        ? '<span class="w-4 h-4 rounded-full border-2 ' + (active ? 'border-[#1db9c3] bg-[#1db9c3]' : 'border-neutral-400') + '"></span>'
+                        : '<span class="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">🔒 Pro</span>';
+                    row.innerHTML = '<span class="truncate pr-2">' + escapeHtml(p.name) + '</span>' + badge;
+                    row.addEventListener('click', function () {
+                        dom.presetLockModal.classList.add('hidden');
+                        if (!unlocked) {
+                            openScreen(dom.plansScreen);
+                            showToast('Contact Shakil Rain (+974 3074 2973) for Pro', '#f59e0b');
+                            return;
+                        }
+                        settings.selectedPresetId = p.id;
+                        syncSettingsUI();
+                        renderRecordingsList();
+                        showToast('Selected: ' + p.name, '#10b981');
+                    });
+                    dom.presetLockOptions.appendChild(row);
+                });
+            });
+            dom.presetLockModal.classList.remove('hidden');
+        }
+
+        function applyBranding() {
+            try {
+                if (dom.appShell) {
+                    dom.appShell.style.setProperty('--accent', branding.accent || '#1db9c3');
+                    dom.appShell.setAttribute('data-icon-style', branding.iconStyle || 'classic');
+                    const hex = (branding.accent || '#1db9c3').replace('#', '');
+                    if (hex.length === 6) {
+                        const r = parseInt(hex.slice(0, 2), 16);
+                        const g = parseInt(hex.slice(2, 4), 16);
+                        const b = parseInt(hex.slice(4, 6), 16);
+                        dom.appShell.style.setProperty('--accent-soft', 'rgba(' + r + ', ' + g + ', ' + b + ', 0.24)');
+                    }
+                }
+                if (dom.appTitleHeading) {
+                    dom.appTitleHeading.innerHTML = branding.title || 'EC<span class="text-[#ef4444]">O</span> <span class="text-white">SRAIN</span>';
+                }
+                if (dom.announcementBanner) {
+                    if (branding.bannerEnabled !== false && branding.banner && branding.banner.trim()) {
+                        dom.announcementBanner.textContent = branding.banner.trim();
+                        dom.announcementBanner.classList.remove('hidden');
+                    } else {
+                        dom.announcementBanner.classList.add('hidden');
+                    }
+                }
+            } catch (_) {}
+        }
+
+        function providerBadgeText(provider) {
+            if (provider === 'google_gis' || provider === 'google_auto') return 'GOOGLE CONNECTED';
+            if (provider === 'gmail_quick' || provider === 'gmail') return 'GMAIL';
+            if (provider === 'admin_grant') return 'ADMIN GRANT';
+            return 'ACCOUNT';
+        }
+
+        function renderGoogleAccountPicker() {
+            if (!dom.googleAccountPicker || !dom.googleAccountList) return;
+            const gmailUsers = users.filter(function (u) { return (u.gmail || '').includes('@'); });
+            dom.googleAccountList.innerHTML = '';
+            if (!gmailUsers.length) {
+                dom.googleAccountPicker.classList.add('hidden');
+                return;
+            }
+            gmailUsers.slice(0, 5).forEach(function (u) {
+                const isLast = lastConnectedGmail && (u.gmail || '').toLowerCase() === lastConnectedGmail.toLowerCase();
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'w-full px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-between text-left';
+                btn.innerHTML = '<div class="min-w-0"><div class="text-xs font-bold text-white truncate">' + escapeHtml(u.name || u.gmail) + (isLast ? ' <span class="text-[9px] text-amber-300">(LAST)</span>' : '') + '</div>' +
+                    '<div class="text-[10px] text-neutral-400 truncate">' + escapeHtml(u.gmail) + '</div></div>' +
+                    '<span class="text-[10px] text-[#1db9c3] font-bold shrink-0">Connect</span>';
+                btn.addEventListener('click', function () {
+                    connectGmailAccount(u.gmail, u.name, 'google_auto');
+                });
+                dom.googleAccountList.appendChild(btn);
+            });
+            dom.googleAccountPicker.classList.remove('hidden');
+        }
+
+        function updateAuthUI() {
+            const tier = getEffectiveTier();
+            const unlockedCount = PRESETS.filter(isPresetUnlocked).length;
+            const badgeText = (adminUnlocked ? 'ADMIN PRO' : tier.toUpperCase()) + ' (' + unlockedCount + '/' + PRESETS.length + ')';
+
+            if (dom.tierPill) dom.tierPill.textContent = badgeText;
+            if (dom.recordingsTierBadge) dom.recordingsTierBadge.textContent = badgeText;
+            if (dom.mainLockBadge) dom.mainLockBadge.textContent = unlockedCount + '/' + PRESETS.length;
+
+            if (dom.googleGisLabel) {
+                dom.googleGisLabel.textContent = lastConnectedGmail
+                    ? ('Auto-Connect: ' + lastConnectedGmail)
+                    : 'Auto-Connect Google / Gmail';
+            }
+
+            if (sessionUser && sessionUser.gmail) {
+                const initial = (sessionUser.name || sessionUser.gmail || 'U').charAt(0).toUpperCase();
+                if (dom.headerAuthAvatar) dom.headerAuthAvatar.textContent = initial;
+                if (dom.headerAuthLabel) dom.headerAuthLabel.textContent = sessionUser.name || sessionUser.gmail.split('@')[0];
+                if (dom.authProfileAvatar) dom.authProfileAvatar.textContent = initial;
+                if (dom.authProfileName) dom.authProfileName.textContent = sessionUser.name || sessionUser.gmail.split('@')[0];
+                if (dom.authProfileEmail) dom.authProfileEmail.textContent = sessionUser.gmail;
+                if (dom.authProfileProvider) dom.authProfileProvider.textContent = providerBadgeText(sessionUser.provider);
+                if (dom.authProfileTier) dom.authProfileTier.textContent = badgeText;
+                if (dom.authSignoutBtn) dom.authSignoutBtn.classList.remove('hidden');
+            } else {
+                if (dom.headerAuthAvatar) dom.headerAuthAvatar.textContent = 'G';
+                if (dom.headerAuthLabel) dom.headerAuthLabel.textContent = lastConnectedGmail ? 'Gmail' : 'Sign In';
+                if (dom.authProfileAvatar) dom.authProfileAvatar.textContent = 'G';
+                if (dom.authProfileName) dom.authProfileName.textContent = 'Guest Studio User';
+                if (dom.authProfileEmail) dom.authProfileEmail.textContent = lastConnectedGmail ? ('Saved: ' + lastConnectedGmail) : 'Not connected to Gmail';
+                if (dom.authProfileProvider) dom.authProfileProvider.textContent = 'GUEST';
+                if (dom.authProfileTier) dom.authProfileTier.textContent = badgeText;
+                if (dom.authSignoutBtn) dom.authSignoutBtn.classList.add('hidden');
+            }
+
+            if (dom.adminHeaderBadge) {
+                dom.adminHeaderBadge.classList.toggle('hidden', !adminUnlocked);
+            }
+        }
+
+        function syncSettingsUI() {
+            const activePreset = PRESETS.find(function (p) { return p.id === settings.selectedPresetId; }) || PRESETS[0];
+            if (!isPresetUnlocked(activePreset)) {
+                settings.selectedPresetId = 'original';
+            }
+            const currentPreset = PRESETS.find(function (p) { return p.id === settings.selectedPresetId; }) || PRESETS[0];
+
+            if (dom.mainPresetName) dom.mainPresetName.textContent = currentPreset.name;
+            if (dom.statusText && !isRecording) {
+                dom.statusText.textContent = 'Ready — ' + currentPreset.name;
+            }
+            if (dom.settingRecordModeBtn) dom.settingRecordModeBtn.textContent = settings.recordMode.toUpperCase();
+            if (dom.settingRecordModeDesc) {
+                dom.settingRecordModeDesc.textContent = settings.recordMode === 'hold' ? 'Hold to record, release to stop' : 'Tap to start / stop';
+            }
+            if (dom.toggleEchoBtn) dom.toggleEchoBtn.classList.toggle('active', !!settings.echoEnabled);
+            if (dom.toggleWarmthBtn) dom.toggleWarmthBtn.classList.toggle('active', !!settings.warmth);
+            if (dom.toggleReverbBtn) dom.toggleReverbBtn.classList.toggle('active', !!settings.reverb);
+            if (dom.toggleNoiseBtn) dom.toggleNoiseBtn.classList.toggle('active', !!settings.noiseSuppression);
+            if (dom.toggleLowcutBtn) dom.toggleLowcutBtn.classList.toggle('active', !!settings.lowCutFilter);
+            if (dom.toggleMonitorBtn) dom.toggleMonitorBtn.classList.toggle('active', !!settings.monitorMic);
+
+            if (dom.settingEchoVolumeVal) dom.settingEchoVolumeVal.textContent = Math.round((settings.echoVolume || 0) * 100) + '%';
+            if (dom.settingEchoDelayVal) dom.settingEchoDelayVal.textContent = Number(settings.echoDelay || 0.18).toFixed(2) + 's';
+            if (dom.settingsFormatSelect) dom.settingsFormatSelect.value = settings.exportFormat || 'wav';
+
+            updateMonitorGain();
+            updateAuthUI();
+            saveJson(SETTINGS_KEY, settings);
+        }
+
+        function openScreen(screenEl) {
+            if (dom.dropdownMenu) dom.dropdownMenu.classList.add('hidden');
+            [dom.recordingsScreen, dom.settingsScreen, dom.plansScreen, dom.aboutScreen].forEach(function (el) {
+                if (!el) return;
+                if (el === screenEl) el.classList.remove('screen-hidden');
+                else el.classList.add('screen-hidden');
+            });
+            if (screenEl === dom.recordingsScreen) renderRecordingsList();
+            if (screenEl === dom.aboutScreen) renderAdminPanel();
+        }
+
+        function closeAllScreens() {
+            [dom.recordingsScreen, dom.settingsScreen, dom.plansScreen, dom.aboutScreen].forEach(function (el) {
+                if (el) el.classList.add('screen-hidden');
+            });
+        }
+
+        // IndexedDB + In-Memory Fallback
+        function initDatabase() {
+            try {
+                if (!('indexedDB' in window)) {
+                    recordings = Array.from(memoryRecordings.values());
+                    updateMenuRecCount();
+                    return;
+                }
+                const req = indexedDB.open(DB_NAME, 1);
+                req.onupgradeneeded = function (e) {
+                    const idb = e.target.result;
+                    if (!idb.objectStoreNames.contains(REC_STORE)) {
+                        idb.createObjectStore(REC_STORE, { keyPath: 'id' });
+                    }
+                };
+                req.onsuccess = function (e) {
+                    db = e.target.result;
+                    loadRecordingsFromDB();
+                };
+                req.onerror = function () {
+                    recordings = Array.from(memoryRecordings.values());
+                    updateMenuRecCount();
+                };
+            } catch (_) {
+                recordings = Array.from(memoryRecordings.values());
+                updateMenuRecCount();
+            }
+        }
+
+        function loadRecordingsFromDB() {
+            if (!db) return;
+            try {
+                const tx = db.transaction(REC_STORE, 'readonly');
+                const req = tx.objectStore(REC_STORE).getAll();
+                req.onsuccess = function () {
+                    recordings = (req.result || []).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+                    updateMenuRecCount();
+                    renderRecordingsList();
+                };
+            } catch (_) {}
+        }
+
+        function saveRecordingToDB(rec) {
+            memoryRecordings.set(rec.id, rec);
+            recordings = Array.from(memoryRecordings.values()).concat(
+                recordings.filter(function (r) { return r.id !== rec.id && !memoryRecordings.has(r.id); })
+            ).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+            updateMenuRecCount();
+
+            if (!db) return;
+            try {
+                const tx = db.transaction(REC_STORE, 'readwrite');
+                tx.objectStore(REC_STORE).put(rec);
+            } catch (_) {}
+        }
+
+        function deleteRecordingFromDB(id) {
+            memoryRecordings.delete(id);
+            recordings = recordings.filter(function (r) { return r.id !== id; });
+            updateMenuRecCount();
+            if (!db) return;
+            try {
+                const tx = db.transaction(REC_STORE, 'readwrite');
+                tx.objectStore(REC_STORE).delete(id);
+            } catch (_) {}
+        }
+
+        function updateMenuRecCount() {
+            if (dom.menuRecCount) dom.menuRecCount.textContent = String(recordings.length);
+        }
+
+        function triggerDownload(blob, filename) {
+            try {
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+                showToast('Downloaded ' + filename + ' → Check browser Downloads folder', '#10b981');
+                return true;
+            } catch (_) {
+                showToast('Download failed — try another browser', '#ef4444');
+                return false;
+            }
+        }
+
+        // Web Audio Studio Engine
+        function ensureAudioContext() {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return null;
+            if (!audioCtx) audioCtx = new Ctx();
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(function () {});
+            }
+            return audioCtx;
+        }
+
+        function updateMonitorGain() {
+            if (!monitorGain || !audioCtx) return;
+            try {
+                monitorGain.gain.setTargetAtTime(settings.monitorMic ? 0.22 : 0.0, audioCtx.currentTime, 0.03);
+            } catch (_) {}
+        }
+
+        function createImpulseResponse(ctx, duration, decay) {
+            const rate = ctx.sampleRate;
+            const length = Math.max(1, Math.floor(rate * duration));
+            const impulse = ctx.createBuffer(2, length, rate);
+            for (let ch = 0; ch < 2; ch++) {
+                const data = impulse.getChannelData(ch);
+                for (let i = 0; i < length; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+                }
+            }
+            return impulse;
+        }
+
+        function buildStudioChain(ctx, source, destination, preset, useStudioDefaults) {
+            const p = preset || PRESETS[0];
+            const perms = getUserPermissions(sessionUser && sessionUser.gmail);
+            let node = source;
+
+            if (settings.lowCutFilter) {
+                const hpf = ctx.createBiquadFilter();
+                hpf.type = 'highpass';
+                hpf.frequency.value = 85;
+                node.connect(hpf);
+                node = hpf;
+            }
+
+            if (settings.warmth || p.eq !== 'flat') {
+                const deMud = ctx.createBiquadFilter();
+                deMud.type = 'peaking';
+                deMud.frequency.value = 260;
+                deMud.Q.value = 1.2;
+                deMud.gain.value = p.eq === 'warm' ? 1.5 : -2.2;
+
+                const presence = ctx.createBiquadFilter();
+                presence.type = 'peaking';
+                presence.frequency.value = p.eq === 'bright' ? 4200 : 3100;
+                presence.Q.value = 1.0;
+                presence.gain.value = p.eq === 'bright' ? 4.2 : 2.6;
+
+                const comp = ctx.createDynamicsCompressor();
+                comp.threshold.value = -18;
+                comp.knee.value = 18;
+                comp.ratio.value = 3.2;
+                comp.attack.value = 0.008;
+                comp.release.value = 0.16;
+
+                node.connect(deMud);
+                deMud.connect(presence);
+                presence.connect(comp);
+                node = comp;
+            }
+
+            const dryGain = ctx.createGain();
+            dryGain.gain.value = 1.0;
+            node.connect(dryGain);
+            dryGain.connect(destination);
+
+            const echoActive = perms.echoAllowed && settings.echoEnabled && (p.echoMix > 0 || useStudioDefaults);
+            if (echoActive) {
+                const delayTime = useStudioDefaults ? settings.echoDelay : (p.delay || settings.echoDelay || 0.18);
+                const echoMix = useStudioDefaults ? settings.echoVolume : Math.min(0.55, (p.echoMix || settings.echoVolume || 0.14));
+
+                const delay = ctx.createDelay(1.2);
+                delay.delayTime.value = Math.max(0.05, Math.min(0.85, delayTime));
+
+                const fb = ctx.createGain();
+                fb.gain.value = Math.min(0.45, p.feedback || 0.18);
+
+                const bp = ctx.createBiquadFilter();
+                bp.type = 'bandpass';
+                bp.frequency.value = 1050;
+                bp.Q.value = 0.7;
+
+                const wetGain = ctx.createGain();
+                wetGain.gain.value = echoMix;
+
+                node.connect(delay);
+                delay.connect(bp);
+                bp.connect(fb);
+                fb.connect(delay);
+                bp.connect(wetGain);
+                wetGain.connect(destination);
+            }
+
+            if (perms.echoAllowed && settings.reverb && p.reverb > 0) {
+                const convolver = ctx.createConvolver();
+                convolver.buffer = createImpulseResponse(ctx, 1.35, 2.4);
+                const revGain = ctx.createGain();
+                revGain.gain.value = Math.min(0.28, p.reverb);
+                node.connect(convolver);
+                convolver.connect(revGain);
+                revGain.connect(destination);
+            }
+        }
+
+        function stopPlayback() {
+            try {
+                if (activeSourceNode) {
+                    activeSourceNode.stop();
+                    activeSourceNode.disconnect();
+                    activeSourceNode = null;
+                }
+            } catch (_) {}
+            try {
+                if (fallbackAudioEl) {
+                    fallbackAudioEl.pause();
+                    fallbackAudioEl.currentTime = 0;
+                }
+            } catch (_) {}
+        }
+
+        async function playBlobWithPreset(blob, preset, useStudioDefaults) {
+            if (!blob) return;
+            const p = preset || PRESETS[0];
+            if (!isPresetUnlocked(p)) {
+                promptLockedPreset(p);
+                return;
+            }
+            stopPlayback();
+            try {
+                const ctx = ensureAudioContext();
+                if (!ctx) throw new Error('No AudioContext');
+                const arrBuf = await blob.arrayBuffer();
+                const decoded = await ctx.decodeAudioData(arrBuf.slice(0));
+                const src = ctx.createBufferSource();
+                src.buffer = decoded;
+                src.playbackRate.value = p.pitch || 1.0;
+
+                const limiter = ctx.createDynamicsCompressor();
+                limiter.threshold.value = -1.5;
+                limiter.ratio.value = 12;
+                limiter.connect(ctx.destination);
+
+                buildStudioChain(ctx, src, limiter, p, !!useStudioDefaults);
+                activeSourceNode = src;
+                if (dom.statusText) dom.statusText.textContent = 'Playing — ' + p.name;
+                src.onended = function () {
+                    if (activeSourceNode === src) activeSourceNode = null;
+                    if (dom.statusText && !isRecording) dom.statusText.textContent = 'Ready';
+                };
+                src.start();
+                showToast('Playing: ' + p.name, '#1db9c3');
+            } catch (_) {
+                try {
+                    if (!fallbackAudioEl) fallbackAudioEl = new Audio();
+                    const url = URL.createObjectURL(blob);
+                    fallbackAudioEl.src = url;
+                    fallbackAudioEl.play().catch(function () {});
+                    showToast('Playing (standard fallback)', '#1db9c3');
+                } catch (__) {
+                    showToast('Playback failed', '#ef4444');
+                }
+            }
+        }
+
+        function audioBufferToWavBlob(buffer) {
+            const numChannels = Math.min(2, buffer.numberOfChannels || 1);
+            const sampleRate = buffer.sampleRate || 44100;
+            const numSamples = buffer.length;
+            const bytesPerSample = 2;
+            const blockAlign = numChannels * bytesPerSample;
+            const dataSize = numSamples * blockAlign;
+            const out = new ArrayBuffer(44 + dataSize);
+            const view = new DataView(out);
+
+            function writeStr(offset, s) {
+                for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
+            }
+
+            writeStr(0, 'RIFF');
+            view.setUint32(4, 36 + dataSize, true);
+            writeStr(8, 'WAVE');
+            writeStr(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
+            view.setUint16(22, numChannels, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * blockAlign, true);
+            view.setUint16(32, blockAlign, true);
+            view.setUint16(34, 16, true);
+            writeStr(36, 'data');
+            view.setUint32(40, dataSize, true);
+
+            const channels = [];
+            for (let c = 0; c < numChannels; c++) channels.push(buffer.getChannelData(c));
+
+            let offset = 44;
+            for (let i = 0; i < numSamples; i++) {
+                for (let c = 0; c < numChannels; c++) {
+                    const sample = Math.max(-1, Math.min(1, channels[c][i] || 0));
+                    view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+                    offset += 2;
+                }
+            }
+            return new Blob([out], { type: 'audio/wav' });
+        }
+
+        async function renderPresetWavBlob(blob, preset, useStudioDefaults) {
+            const p = preset || PRESETS[0];
+            if (!isPresetUnlocked(p)) {
+                promptLockedPreset(p);
+                throw new Error('Preset locked');
+            }
+            try {
+                const ctx = ensureAudioContext();
+                const arrBuf = await blob.arrayBuffer();
+                const decoded = await ctx.decodeAudioData(arrBuf.slice(0));
+                const rate = decoded.sampleRate || 44100;
+                const pitch = p.pitch || 1.0;
+                const length = Math.max(1, Math.ceil((decoded.length / pitch) + rate * 0.8));
+                const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+                if (!OfflineCtx) return blob;
+                const offCtx = new OfflineCtx(Math.min(2, decoded.numberOfChannels || 1), length, rate);
+                const src = offCtx.createBufferSource();
+                src.buffer = decoded;
+                src.playbackRate.value = pitch;
+                buildStudioChain(offCtx, src, offCtx.destination, p, !!useStudioDefaults);
+                src.start();
+                const rendered = await offCtx.startRendering();
+                return audioBufferToWavBlob(rendered);
+            } catch (_) {
+                return blob;
+            }
+        }
+
+        // Microphone & Recording
+        function pickMimeType() {
+            const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+            if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') return '';
+            for (let i = 0; i < candidates.length; i++) {
+                if (MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
+            }
+            return '';
+        }
+
+        function startLevelMeter(stream) {
+            try {
+                const ctx = ensureAudioContext();
+                if (!ctx) return;
+                const src = ctx.createMediaStreamSource(stream);
+                analyser = ctx.createAnalyser();
+                analyser.fftSize = 256;
+                src.connect(analyser);
+
+                monitorGain = ctx.createGain();
+                monitorGain.gain.value = settings.monitorMic ? 0.22 : 0.0;
+                src.connect(monitorGain);
+                monitorGain.connect(ctx.destination);
+
+                const data = new Uint8Array(analyser.frequencyBinCount);
+                const tick = function () {
+                    if (!isRecording || !analyser) {
+                        if (dom.levelBar) dom.levelBar.style.width = '0%';
+                        return;
+                    }
+                    analyser.getByteFrequencyData(data);
+                    let sum = 0;
+                    for (let i = 0; i < data.length; i++) sum += data[i];
+                    const pct = Math.min(100, Math.round((sum / (data.length * 255)) * 180));
+                    if (dom.levelBar) dom.levelBar.style.width = pct + '%';
+                    levelRaf = requestAnimationFrame(tick);
+                };
+                levelRaf = requestAnimationFrame(tick);
+            } catch (_) {}
+        }
+
+        function stopLevelMeter() {
+            if (levelRaf) cancelAnimationFrame(levelRaf);
+            levelRaf = null;
+            analyser = null;
+            if (monitorGain) {
+                try { monitorGain.disconnect(); } catch (_) {}
+                monitorGain = null;
+            }
+            if (dom.levelBar) dom.levelBar.style.width = '0%';
+        }
+
+        async function startRecording() {
+            if (isRecording) return;
+            stopPlayback();
+            setErrorBanner('');
+
+            try {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    throw new Error('Microphone API unavailable in this browser.');
+                }
+                const constraints = {
+                    audio: {
+                        echoCancellation: !!settings.noiseSuppression,
+                        noiseSuppression: !!settings.noiseSuppression,
+                        autoGainControl: true
+                    }
+                };
+                try {
+                    micStream = await navigator.mediaDevices.getUserMedia(constraints);
+                } catch (_) {
+                    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                }
+
+                recChunks = [];
+                const mime = pickMimeType();
+                mediaRecorder = mime ? new MediaRecorder(micStream, { mimeType: mime }) : new MediaRecorder(micStream);
+                mediaRecorder.ondataavailable = function (e) {
+                    if (e.data && e.data.size > 0) recChunks.push(e.data);
+                };
+                mediaRecorder.onstop = function () {
+                    const blob = new Blob(recChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+                    currentRecBlob = blob;
+                    currentRecId = null;
+                    updateStarVisual(false);
+                    if (dom.starBtn) dom.starBtn.disabled = false;
+                    if (dom.replayBtn) dom.replayBtn.disabled = false;
+                    if (micStream) {
+                        micStream.getTracks().forEach(function (t) { t.stop(); });
+                        micStream = null;
+                    }
+                    stopLevelMeter();
+                };
+
+                mediaRecorder.start(200);
+                isRecording = true;
+                recStartTime = Date.now();
+                currentRecDuration = 0;
+
+                if (dom.recordBtn) dom.recordBtn.classList.add('record-pulse');
+                if (dom.recordLabel) dom.recordLabel.textContent = 'RECORDING';
+                if (dom.stopBtn) dom.stopBtn.disabled = false;
+                if (dom.statusText) dom.statusText.textContent = 'Recording...';
+
+                startLevelMeter(micStream);
+                clearInterval(timerInterval);
+                timerInterval = setInterval(function () {
+                    currentRecDuration = Math.floor((Date.now() - recStartTime) / 1000);
+                    if (dom.timerDisplay) dom.timerDisplay.textContent = formatDuration(currentRecDuration);
+                }, 250);
+            } catch (err) {
+                isRecording = false;
+                if (dom.recordBtn) dom.recordBtn.classList.remove('record-pulse');
+                if (dom.recordLabel) dom.recordLabel.textContent = 'RECORD';
+                setErrorBanner('Mic permission error: ' + (err && err.message ? err.message : 'Allow microphone access.'));
+                showToast('Microphone permission denied', '#ef4444');
+            }
+        }
+
+        function stopRecording() {
+            if (!isRecording) return;
+            isRecording = false;
+            clearInterval(timerInterval);
+            currentRecDuration = Math.max(1, Math.floor((Date.now() - recStartTime) / 1000));
+            if (dom.timerDisplay) dom.timerDisplay.textContent = formatDuration(currentRecDuration);
+            if (dom.recordBtn) dom.recordBtn.classList.remove('record-pulse');
+            if (dom.recordLabel) dom.recordLabel.textContent = 'RECORD';
+            if (dom.stopBtn) dom.stopBtn.disabled = true;
+            if (dom.statusText) dom.statusText.textContent = 'Recorded (' + formatDuration(currentRecDuration) + ')';
+            try {
+                if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+            } catch (_) {}
+        }
+
+        function updateStarVisual(starred) {
+            if (dom.starIcon) {
+                dom.starIcon.setAttribute('fill', starred ? '#facc15' : 'none');
+                dom.starIcon.setAttribute('stroke', starred ? '#facc15' : '#ffffff');
+            }
+            if (dom.starLabel) dom.starLabel.textContent = starred ? 'SAVED' : 'STAR';
+        }
+
+        // Auth & 2-Time OTP
+        function findUserByIdentifier(ident) {
+            const q = String(ident || '').trim().toLowerCase();
+            if (!q) return null;
+            return users.find(function (u) {
+                return (u.gmail || '').toLowerCase() === q ||
+                    (u.username || '').toLowerCase() === q ||
+                    (u.mobile || '').toLowerCase() === q;
+            }) || null;
+        }
+
+        function setSessionUser(user) {
+            const emailKey = (user.gmail || '').toLowerCase();
+            sessionUser = {
+                name: user.name || user.username || 'User',
+                gmail: emailKey,
+                username: user.username || '',
+                provider: user.provider || 'local'
+            };
+            lastConnectedGmail = emailKey;
+            try { localStorage.setItem(LAST_GMAIL_KEY, lastConnectedGmail); } catch (_) {}
+            saveJson(SESSION_KEY, sessionUser);
+            updateAuthUI();
+            renderGoogleAccountPicker();
+            renderRecordingsList();
+            renderAdminPanel();
+            if (dom.authModal) dom.authModal.classList.add('hidden');
+            showToast('Signed in as ' + sessionUser.gmail, '#10b981');
+        }
+
+        function connectGmailAccount(email, displayName, provider) {
+            const cleanEmail = String(email || '').trim().toLowerCase();
+            if (!cleanEmail || !cleanEmail.includes('@')) {
+                showToast('Enter a valid Gmail address', '#f59e0b');
+                return;
+            }
+            let u = findUserByIdentifier(cleanEmail);
+            if (!u) {
+                const handle = cleanEmail.split('@')[0];
+                const grant = grants[cleanEmail] || {};
+                u = {
+                    name: (displayName || handle).trim(),
+                    gmail: cleanEmail,
+                    username: handle,
+                    password: '',
+                    provider: provider || 'gmail',
+                    plan: grant.plan || 'free',
+                    echoAllowed: grant.echoAllowed !== undefined ? !!grant.echoAllowed : true,
+                    mp3Allowed: grant.mp3Allowed !== undefined ? !!grant.mp3Allowed : false,
+                    otpResets: 0,
+                    createdAt: Date.now()
+                };
+                users.push(u);
+                saveJson(USERS_KEY, users);
+            } else if (displayName) {
+                u.name = displayName.trim();
+                saveJson(USERS_KEY, users);
+            }
+            setSessionUser(u);
+        }
+
+        function triggerGoogleSignIn() {
+            const clientId = window.SRAIN_GOOGLE_CLIENT_ID;
+            const gis = window.google && window.google.accounts && window.google.accounts.id;
+            if (clientId && gis && window.isSecureContext) {
+                try {
+                    gis.initialize({
+                        client_id: clientId,
+                        callback: function (resp) {
+                            const payload = decodeJwtPayload(resp && resp.credential);
+                            if (payload && payload.email) {
+                                connectGmailAccount(payload.email, payload.name, 'google_gis');
+                            } else {
+                                showToast('Google login completed without email', '#f59e0b');
+                            }
+                        }
+                    });
+                    gis.prompt();
+                    return;
+                } catch (_) {}
+            }
+
+            renderGoogleAccountPicker();
+            const rawInput = ((dom.gmailQuickInput && dom.gmailQuickInput.value) ||
+                (dom.loginIdentifier && dom.loginIdentifier.value) ||
+                lastConnectedGmail || '').trim().toLowerCase();
+            if (rawInput) {
+                const email = rawInput.includes('@') ? rawInput : rawInput.replace(/[^a-z0-9._-]/g, '') + '@gmail.com';
+                const displayName = email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+                connectGmailAccount(email, displayName, 'google_auto');
+            } else {
+                showToast('Select a remembered Gmail below or enter one to auto-connect', '#1db9c3');
+            }
+        }
+
+        function switchAuthTab(tab) {
+            const isLogin = tab === 'login';
+            const isReg = tab === 'register';
+            const isOtp = tab === 'otp';
+
+            dom.authTabLogin.className = 'py-2 rounded-lg ' + (isLogin ? 'bg-[#1db9c3] text-[#111]' : 'text-neutral-300');
+            dom.authTabRegister.className = 'py-2 rounded-lg ' + (isReg ? 'bg-[#1db9c3] text-[#111]' : 'text-neutral-300');
+            dom.authTabOtp.className = 'py-2 rounded-lg ' + (isOtp ? 'bg-[#1db9c3] text-[#111]' : 'text-neutral-300');
+
+            dom.authPanelLogin.classList.toggle('hidden', !isLogin);
+            dom.authPanelRegister.classList.toggle('hidden', !isReg);
+            dom.authPanelOtp.classList.toggle('hidden', !isOtp);
+
+            if (isLogin) renderGoogleAccountPicker();
+            if (isOtp) updateOtpRemainingLabel();
+        }
+
+        function updateOtpRemainingLabel() {
+            const ident = (dom.otpIdentifier.value || '').trim();
+            const u = findUserByIdentifier(ident);
+            const used = u ? (u.otpResets || 0) : 0;
+            const remaining = Math.max(0, 2 - used);
+            dom.otpRemainingLabel.textContent = 'Remaining OTP resets: ' + remaining + ' / 2';
+        }
+
+        function populatePresetSelect(selectEl, selectedId) {
+            selectEl.innerHTML = '';
+            PRESET_GROUPS.forEach(function (group) {
+                const og = document.createElement('optgroup');
+                og.label = group.label;
+                group.items.forEach(function (item) {
+                    const p = Object.assign({ group: group.label }, item);
+                    const opt = document.createElement('option');
+                    opt.value = p.id;
+                    const unlocked = isPresetUnlocked(p);
+                    opt.textContent = unlocked ? p.name : ('🔒 ' + p.name + ' (Pro)');
+                    if (p.id === selectedId && unlocked) opt.selected = true;
+                    og.appendChild(opt);
+                });
+                selectEl.appendChild(og);
+            });
+        }
+
+        // Recordings List Renderer
+        function renderRecordingsList() {
+            if (!dom.recordingsList) return;
+            dom.recordingsList.innerHTML = '';
+
+            if (!recordings.length) {
+                dom.recordingsList.innerHTML = '<div class="rounded-2xl bg-[#272727] border border-white/10 p-6 text-center text-xs text-neutral-400 space-y-2">' +
+                    '<div>No saved recordings yet. Record audio and tap STAR, or use <strong>Load MP3 (Pro)</strong> above.</div></div>';
+                return;
+            }
+
+            recordings.forEach(function (rec) {
+                const card = document.createElement('div');
+                card.className = 'rounded-2xl bg-[#272727] border border-white/10 p-3.5 space-y-3';
+
+                const topRow = document.createElement('div');
+                topRow.className = 'flex items-start justify-between gap-2';
+
+                const meta = document.createElement('div');
+                meta.className = 'min-w-0 flex-1';
+                meta.innerHTML = '<div class="text-sm font-bold text-white truncate">' + escapeHtml(rec.name) + '</div>' +
+                    '<div class="text-[11px] text-neutral-400">' + formatDuration(rec.duration) + ' &bull; Copyright-Free WAV</div>';
+
+                const smallActions = document.createElement('div');
+                smallActions.className = 'flex items-center gap-1.5 shrink-0';
+
+                const renameBtn = document.createElement('button');
+                renameBtn.type = 'button';
+                renameBtn.className = 'px-2.5 py-1.5 rounded-xl bg-white/10 text-xs font-semibold text-white';
+                renameBtn.textContent = 'Rename';
+                renameBtn.addEventListener('click', function () {
+                    renameTargetId = rec.id;
+                    if (dom.renameInput) dom.renameInput.value = rec.name;
+                    if (dom.renameModal) dom.renameModal.classList.remove('hidden');
+                });
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'px-2.5 py-1.5 rounded-xl bg-red-950/70 text-red-200 border border-red-500/30 text-xs font-semibold';
+                delBtn.textContent = 'Del';
+                delBtn.addEventListener('click', function () {
+                    deleteRecordingFromDB(rec.id);
+                    renderRecordingsList();
+                    showToast('Deleted recording', '#ef4444');
+                });
+
+                smallActions.appendChild(renameBtn);
+                smallActions.appendChild(delBtn);
+                topRow.appendChild(meta);
+                topRow.appendChild(smallActions);
+
+                const select = document.createElement('select');
+                select.className = 'w-full rounded-xl bg-[#1b1b1b] border border-white/15 px-3 py-2.5 text-xs text-white font-medium';
+                populatePresetSelect(select, settings.selectedPresetId || 'original');
+                select.addEventListener('change', function () {
+                    const chosen = PRESETS.find(function (p) { return p.id === select.value; }) || PRESETS[0];
+                    if (!isPresetUnlocked(chosen)) {
+                        select.value = 'original';
+                        promptLockedPreset(chosen);
+                        return;
+                    }
+                    settings.selectedPresetId = chosen.id;
+                    syncSettingsUI();
+                });
+
+                const playBar = document.createElement('button');
+                playBar.type = 'button';
+                playBar.className = 'w-full py-3.5 rounded-2xl bg-[#1db9c3] text-[#111] text-sm font-extrabold tracking-wide flex items-center justify-center gap-2 shadow-lg hover:brightness-110 active:scale-[0.99] transition';
+                playBar.innerHTML = '<span>&#9654;</span><span>PLAY SELECTED VOICE</span>';
+                playBar.addEventListener('click', function () {
+                    if (activeSourceNode) {
+                        stopPlayback();
+                        playBar.innerHTML = '<span>&#9654;</span><span>PLAY SELECTED VOICE</span>';
+                        if (dom.statusText && !isRecording) dom.statusText.textContent = 'Stopped';
+                        return;
+                    }
+                    const preset = PRESETS.find(function (p) { return p.id === select.value; }) || PRESETS[0];
+                    if (!isPresetUnlocked(preset)) {
+                        promptLockedPreset(preset);
+                        return;
+                    }
+                    playBar.innerHTML = '<span>&#9724;</span><span>STOP PLAYBACK</span>';
+                    playBlobWithPreset(rec.blob, preset, preset.id === 'studio_vocal').finally(function () {
+                        setTimeout(function () {
+                            if (!activeSourceNode) {
+                                playBar.innerHTML = '<span>&#9654;</span><span>PLAY SELECTED VOICE</span>';
+                            }
+                        }, 250);
+                    });
+                });
+
+                const downloadSection = document.createElement('div');
+                downloadSection.className = 'pt-1 border-t border-white/10 space-y-2';
+
+                const dlGrid = document.createElement('div');
+                dlGrid.className = 'grid grid-cols-2 gap-2';
+
+                const dlOrigBtn = document.createElement('button');
+                dlOrigBtn.type = 'button';
+                dlOrigBtn.className = 'py-2.5 px-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white flex items-center justify-center gap-1';
+                dlOrigBtn.innerHTML = '<span>&#11015;</span><span>Original .WAV</span>';
+                dlOrigBtn.addEventListener('click', async function () {
+                    try {
+                        const wav = await renderPresetWavBlob(rec.blob, PRESETS[0], false);
+                        triggerDownload(wav, sanitizeName(rec.name) + '_original.wav');
+                    } catch (_) {
+                        showToast('Original download failed', '#ef4444');
+                    }
+                });
+
+                const dlEffectBtn = document.createElement('button');
+                dlEffectBtn.type = 'button';
+                dlEffectBtn.className = 'py-2.5 px-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 text-xs font-bold flex items-center justify-center gap-1';
+                dlEffectBtn.innerHTML = '<span>&#11015;</span><span>Echo / Effect .WAV</span>';
+                dlEffectBtn.addEventListener('click', async function () {
+                    try {
+                        const chosenId = select.value === 'original' ? 'basic_echo' : select.value;
+                        const preset = PRESETS.find(function (p) { return p.id === chosenId; }) || PRESETS[1];
+                        if (!isPresetUnlocked(preset)) {
+                            promptLockedPreset(preset);
+                            return;
+                        }
+                        const wav = await renderPresetWavBlob(rec.blob, preset, preset.id === 'studio_vocal');
+                        triggerDownload(wav, sanitizeName(rec.name) + '_' + preset.id + '.wav');
+                    } catch (_) {
+                        showToast('Echo download failed', '#ef4444');
+                    }
+                });
+
+                dlGrid.appendChild(dlOrigBtn);
+                dlGrid.appendChild(dlEffectBtn);
+
+                const saveStudioBtn = document.createElement('button');
+                saveStudioBtn.type = 'button';
+                saveStudioBtn.className = 'w-full py-2.5 rounded-xl bg-[#1db9c3]/15 hover:bg-[#1db9c3]/25 text-[#1db9c3] border border-[#1db9c3]/35 text-xs font-bold';
+                saveStudioBtn.textContent = 'Save / Export Studio (A/B & Gmail Share)';
+                saveStudioBtn.addEventListener('click', function () {
+                    openExportModal(rec, select.value);
+                });
+
+                downloadSection.appendChild(dlGrid);
+                downloadSection.appendChild(saveStudioBtn);
+
+                card.appendChild(topRow);
+                card.appendChild(select);
+                card.appendChild(playBar);
+                card.appendChild(downloadSection);
+                dom.recordingsList.appendChild(card);
+            });
+        }
+
+        function openExportModal(rec, initialPresetId) {
+            exportModalRec = rec;
+            lastExportBlob = null;
+            lastExportFilename = '';
+            if (!dom.exportModal || !dom.exportPresetSelect) return;
+            dom.exportRecTitle.textContent = rec.name + ' (' + formatDuration(rec.duration) + ')';
+            populatePresetSelect(dom.exportPresetSelect, initialPresetId || 'original');
+            updateExportEstimate();
+            dom.exportModal.classList.remove('hidden');
+        }
+
+        function updateExportEstimate() {
+            if (!exportModalRec || !dom.exportEstimateLine) return;
+            const estMB = Math.max(0.1, ((exportModalRec.duration || 5) * 176400) / (1024 * 1024)).toFixed(1);
+            const fmtNote = settings.exportFormat === 'mp3_note' ? 'MP3 requires encoder → Safe WAV' : 'WAV 16-bit PCM';
+            dom.exportEstimateLine.textContent = fmtNote + ' • Estimated size: ~' + estMB + ' MB';
+        }
+
+        // Admin Control Panel
+        function renderAdminPanel() {
+            if (dom.adminSessionTime) {
+                if (adminUnlocked && adminSessionStartedAt) {
+                    dom.adminSessionTime.textContent = new Date(adminSessionStartedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                } else {
+                    dom.adminSessionTime.textContent = '--:--:--';
+                }
+            }
+            const totalUsers = users.length;
+            const gmailCount = users.filter(function (u) {
+                return (u.gmail || '').toLowerCase().includes('@gmail.com') ||
+                    ['gmail', 'google_gis', 'google_auto', 'gmail_quick'].indexOf(u.provider) !== -1;
+            }).length;
+            const proCount = users.filter(function (u) { return getUserPlan(u.gmail) === 'pro'; }).length;
+            const lifetimeCount = users.filter(function (u) {
+                const emailKey = (u.gmail || '').toLowerCase();
+                const plan = (grants[emailKey] && grants[emailKey].plan) || u.plan || 'free';
+                return plan === 'lifetime';
+            }).length;
+            const freeCount = Math.max(0, totalUsers - proCount);
+            const totalOtpUsed = users.reduce(function (acc, u) { return acc + (u.otpResets || 0); }, 0);
+
+            if (dom.aboutStatTotal) dom.aboutStatTotal.textContent = String(totalUsers);
+            if (dom.aboutStatGmail) dom.aboutStatGmail.textContent = String(gmailCount);
+            if (dom.aboutStatPro) dom.aboutStatPro.textContent = String(proCount);
+            if (dom.aboutStatLifetime) dom.aboutStatLifetime.textContent = String(lifetimeCount);
+            if (dom.aboutStatFree) dom.aboutStatFree.textContent = String(freeCount);
+            if (dom.aboutStatOtp) dom.aboutStatOtp.textContent = String(totalOtpUsed);
+
+            if (dom.adminStatTotal) dom.adminStatTotal.textContent = String(totalUsers);
+            if (dom.adminStatGmail) dom.adminStatGmail.textContent = String(gmailCount);
+            if (dom.adminStatPro) dom.adminStatPro.textContent = String(proCount);
+            if (dom.adminStatLifetime) dom.adminStatLifetime.textContent = String(lifetimeCount);
+            if (dom.adminStatFree) dom.adminStatFree.textContent = String(freeCount);
+            if (dom.adminStatOtp) dom.adminStatOtp.textContent = String(totalOtpUsed);
+
+            if (dom.adminBannerInput && document.activeElement !== dom.adminBannerInput) {
+                dom.adminBannerInput.value = branding.banner || '';
+            }
+            if (dom.adminBannerEnabled) dom.adminBannerEnabled.checked = branding.bannerEnabled !== false;
+            if (dom.adminIconStyleSelect) dom.adminIconStyleSelect.value = branding.iconStyle || 'classic';
+            if (dom.adminAccentInput) dom.adminAccentInput.value = branding.accent || '#1db9c3';
+
+            if (!dom.adminUsersList) return;
+            const query = (dom.adminSearchInput && dom.adminSearchInput.value || '').trim().toLowerCase();
+            const filtered = users.filter(function (u) {
+                const emailKey = (u.gmail || '').toLowerCase();
+                const plan = (grants[emailKey] && grants[emailKey].plan) || u.plan || 'free';
+                if (adminFilter === 'pro' && plan === 'free') return false;
+                if (adminFilter === 'free' && plan !== 'free') return false;
+                if (adminFilter === 'lifetime' && plan !== 'lifetime') return false;
+                if (!query) return true;
+                return emailKey.includes(query) ||
+                    (u.name || '').toLowerCase().includes(query) ||
+                    (u.username || '').toLowerCase().includes(query) ||
+                    plan.includes(query);
+            });
+
+            dom.adminUsersList.innerHTML = '';
+            if (!filtered.length) {
+                dom.adminUsersList.innerHTML = '<div class="text-xs text-neutral-400 text-center py-4">No matching client accounts.</div>';
+                return;
+            }
+
+            filtered.forEach(function (u) {
+                const emailKey = (u.gmail || '').toLowerCase();
+                const grant = grants[emailKey] || {};
+                const currentPlan = grant.plan || u.plan || 'free';
+                const perms = getUserPermissions(emailKey);
+
+                const row = document.createElement('div');
+                row.className = 'rounded-xl bg-[#1f1f1f] border border-white/10 p-3 space-y-2';
+
+                const top = document.createElement('div');
+                top.className = 'flex items-center justify-between gap-2';
+                top.innerHTML = '<div class="min-w-0"><div class="text-xs font-bold text-white truncate">' + escapeHtml(u.gmail || u.username) + '</div>' +
+                    '<div class="text-[10px] text-neutral-400">OTP Resets: ' + (u.otpResets || 0) + '/2 &bull; ' + escapeHtml(providerBadgeText(u.provider)) + '</div></div>' +
+                    '<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200 font-bold uppercase">' + currentPlan + '</span>';
+
+                const controls = document.createElement('div');
+                controls.className = 'flex items-center gap-1.5 flex-wrap';
+
+                const planSelect = document.createElement('select');
+                planSelect.className = 'flex-1 min-w-[90px] rounded-lg bg-[#141414] border border-white/15 px-2 py-1.5 text-xs text-white';
+                ['free', '1m', '6m', '1y', 'lifetime'].forEach(function (p) {
+                    const opt = document.createElement('option');
+                    opt.value = p;
+                    opt.textContent = p.toUpperCase();
+                    if (p === currentPlan) opt.selected = true;
+                    planSelect.appendChild(opt);
+                });
+                planSelect.addEventListener('change', function () {
+                    const isPro = planSelect.value !== 'free';
+                    grants[emailKey] = Object.assign({}, grants[emailKey], {
+                        plan: planSelect.value,
+                        mp3Allowed: isPro,
+                        updatedAt: Date.now()
+                    });
+                    u.plan = planSelect.value;
+                    u.mp3Allowed = isPro;
+                    saveJson(GRANTS_KEY, grants);
+                    saveJson(USERS_KEY, users);
+                    updateAuthUI();
+                    renderAdminPanel();
+                    showToast('Updated ' + emailKey + ' → ' + planSelect.value.toUpperCase(), '#10b981');
+                });
+
+                const echoPermBtn = document.createElement('button');
+                echoPermBtn.type = 'button';
+                echoPermBtn.className = 'px-2 py-1.5 rounded-lg text-[10px] font-bold ' + (perms.echoAllowed ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30' : 'bg-white/10 text-neutral-400');
+                echoPermBtn.textContent = perms.echoAllowed ? 'Echo ON' : 'Echo OFF';
+                echoPermBtn.addEventListener('click', function () {
+                    const nextVal = !perms.echoAllowed;
+                    grants[emailKey] = Object.assign({}, grants[emailKey], { plan: currentPlan, echoAllowed: nextVal, updatedAt: Date.now() });
+                    u.echoAllowed = nextVal;
+                    saveJson(GRANTS_KEY, grants);
+                    saveJson(USERS_KEY, users);
+                    renderAdminPanel();
+                    showToast((nextVal ? 'Enabled' : 'Disabled') + ' Echo for ' + emailKey, '#1db9c3');
+                });
+
+                const mp3PermBtn = document.createElement('button');
+                mp3PermBtn.type = 'button';
+                mp3PermBtn.className = 'px-2 py-1.5 rounded-lg text-[10px] font-bold ' + (perms.mp3Allowed ? 'bg-amber-400/20 text-amber-200 border border-amber-400/30' : 'bg-white/10 text-neutral-400');
+                mp3PermBtn.textContent = perms.mp3Allowed ? 'MP3 ON' : 'MP3 OFF';
+                mp3PermBtn.addEventListener('click', function () {
+                    const nextVal = !perms.mp3Allowed;
+                    grants[emailKey] = Object.assign({}, grants[emailKey], { plan: currentPlan, mp3Allowed: nextVal, updatedAt: Date.now() });
+                    u.mp3Allowed = nextVal;
+                    saveJson(GRANTS_KEY, grants);
+                    saveJson(USERS_KEY, users);
+                    renderAdminPanel();
+                    showToast((nextVal ? 'Enabled' : 'Disabled') + ' MP3 Import for ' + emailKey, '#1db9c3');
+                });
+
+                const resetOtpBtn = document.createElement('button');
+                resetOtpBtn.type = 'button';
+                resetOtpBtn.className = 'px-2 py-1.5 rounded-lg bg-white/10 text-[10px] font-semibold text-amber-200';
+                resetOtpBtn.textContent = '0/2 OTP';
+                resetOtpBtn.addEventListener('click', function () {
+                    u.otpResets = 0;
+                    saveJson(USERS_KEY, users);
+                    renderAdminPanel();
+                    showToast('Reset OTP counter for ' + emailKey, '#10b981');
+                });
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'px-2 py-1.5 rounded-lg bg-red-950/70 text-red-200 text-[10px] font-semibold';
+                delBtn.textContent = 'Remove';
+                delBtn.addEventListener('click', function () {
+                    users = users.filter(function (item) { return item !== u; });
+                    saveJson(USERS_KEY, users);
+                    renderAdminPanel();
+                    showToast('Removed client', '#ef4444');
+                });
+
+                controls.appendChild(planSelect);
+                controls.appendChild(echoPermBtn);
+                controls.appendChild(mp3PermBtn);
+                controls.appendChild(resetOtpBtn);
+                controls.appendChild(delBtn);
+                row.appendChild(top);
+                row.appendChild(controls);
+                dom.adminUsersList.appendChild(row);
+            });
+        }
+
+        function openRadioModal(title, items) {
+            dom.radioModalTitle.textContent = title;
+            dom.radioModalOptions.innerHTML = '';
+            items.forEach(function (item) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'w-full px-4 py-3 flex items-center justify-between text-xs text-white hover:bg-white/5';
+                btn.innerHTML = '<span>' + escapeHtml(item.label) + '</span>' +
+                    '<span class="w-4 h-4 rounded-full border ' + (item.active ? 'border-[#1db9c3] bg-[#1db9c3]' : 'border-neutral-500') + '"></span>';
+                btn.addEventListener('click', function () {
+                    item.onSelect();
+                    dom.radioModal.classList.add('hidden');
+                });
+                dom.radioModalOptions.appendChild(btn);
+            });
+            dom.radioModal.classList.remove('hidden');
+        }
+
+        function copyText(text, msg) {
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).catch(function () {});
+                }
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+                showToast(msg, '#10b981');
+            } catch (_) {
+                showToast(text, '#1db9c3');
+            }
+        }
+
+        function bindEvents() {
+            dom.menuBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                dom.dropdownMenu.classList.toggle('hidden');
+            });
+            document.addEventListener('click', function () {
+                if (dom.dropdownMenu) dom.dropdownMenu.classList.add('hidden');
+            });
+
+            dom.menuRecordingsBtn.addEventListener('click', function () { openScreen(dom.recordingsScreen); });
+            dom.menuSettingsBtn.addEventListener('click', function () { openScreen(dom.settingsScreen); });
+            dom.menuPlansBtn.addEventListener('click', function () { openScreen(dom.plansScreen); });
+            dom.menuAboutBtn.addEventListener('click', function () { openScreen(dom.aboutScreen); });
+            dom.menuAdminBtn.addEventListener('click', function () {
+                if (dom.dropdownMenu) dom.dropdownMenu.classList.add('hidden');
+                if (adminUnlocked) {
+                    renderAdminPanel();
+                    dom.adminModal.classList.remove('hidden');
+                } else {
+                    dom.adminLoginModal.classList.remove('hidden');
+                }
+            });
+
+            // Pro MP3 / Audio Importer
+            dom.loadMp3Btn.addEventListener('click', function () {
+                const perms = getUserPermissions(sessionUser && sessionUser.gmail);
+                if (!adminUnlocked && (getEffectiveTier() !== 'pro' || !perms.mp3Allowed)) {
+                    showToast('🔒 Load MP3 & Echo Export is a Pro/Admin-permitted feature', '#f59e0b');
+                    openScreen(dom.plansScreen);
+                    return;
+                }
+                dom.mp3FileInput.click();
+            });
+
+            dom.mp3FileInput.addEventListener('change', async function () {
+                const file = dom.mp3FileInput.files && dom.mp3FileInput.files[0];
+                dom.mp3FileInput.value = '';
+                if (!file) return;
+                try {
+                    const ctx = ensureAudioContext();
+                    const arrBuf = await file.arrayBuffer();
+                    const decoded = await ctx.decodeAudioData(arrBuf.slice(0));
+                    const duration = Math.max(1, Math.round(decoded.duration || 1));
+                    const rec = {
+                        id: 'mp3_' + Date.now(),
+                        name: sanitizeName(file.name.replace(/\.[^/.]+$/, '')),
+                        duration: duration,
+                        blob: file,
+                        createdAt: Date.now()
+                    };
+                    saveRecordingToDB(rec);
+                    renderRecordingsList();
+                    showToast('Loaded ' + file.name + ' → select Echo/Studio preset & export WAV', '#10b981');
+                } catch (_) {
+                    showToast('Could not decode audio file', '#ef4444');
+                }
+            });
+
+            dom.mainPresetChip.addEventListener('click', function () {
+                openPresetLockModal(settings.selectedPresetId);
+            });
+            dom.settingsAllPresetsBtn.addEventListener('click', function () {
+                openPresetLockModal(settings.selectedPresetId);
+            });
+
+            dom.recordingsBackBtn.addEventListener('click', closeAllScreens);
+            dom.settingsBackBtn.addEventListener('click', closeAllScreens);
+            dom.plansBackBtn.addEventListener('click', closeAllScreens);
+            dom.aboutBackBtn.addEventListener('click', closeAllScreens);
+
+            const closeAdminModal = function () {
+                dom.adminModal.classList.add('hidden');
+            };
+            const handleAdminExit = function () {
+                adminUnlocked = false;
+                adminSessionStartedAt = null;
+                syncSettingsUI();
+                renderRecordingsList();
+                closeAdminModal();
+                showToast('Exited Admin Control Panel', '#f59e0b');
+            };
+            dom.adminBackBtn.addEventListener('click', closeAdminModal);
+            dom.adminLogoutBtn.addEventListener('click', handleAdminExit);
+            dom.adminExitBtn.addEventListener('click', handleAdminExit);
+
+            if (settings.recordMode === 'hold') {
+                dom.recordBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); startRecording(); });
+                ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+                    dom.recordBtn.addEventListener(ev, function () { if (isRecording) stopRecording(); });
+                });
+            } else {
+                dom.recordBtn.addEventListener('click', function () {
+                    if (isRecording) stopRecording();
+                    else startRecording();
+                });
+            }
+
+            dom.stopBtn.addEventListener('click', function () {
+                if (isRecording) stopRecording();
+                stopPlayback();
+                if (dom.statusText) dom.statusText.textContent = 'Stopped';
+            });
+
+            dom.starBtn.addEventListener('click', function () {
+                if (!currentRecBlob) return;
+                const id = currentRecId || ('rec_' + Date.now());
+                currentRecId = id;
+                const rec = {
+                    id: id,
+                    name: 'SRAIN_' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '_'),
+                    duration: currentRecDuration || 1,
+                    blob: currentRecBlob,
+                    createdAt: Date.now()
+                };
+                saveRecordingToDB(rec);
+                updateStarVisual(true);
+                showToast('Saved to Recordings (IndexedDB)', '#10b981');
+            });
+
+            dom.replayBtn.addEventListener('click', function () {
+                if (!currentRecBlob) return;
+                const preset = PRESETS.find(function (p) { return p.id === settings.selectedPresetId; }) || PRESETS[0];
+                playBlobWithPreset(currentRecBlob, preset, preset.id === 'studio_vocal');
+            });
+
+            dom.retryMicBtn.addEventListener('click', function () { startRecording(); });
+
+            dom.settingRecordModeBtn.addEventListener('click', function () {
+                settings.recordMode = settings.recordMode === 'tap' ? 'hold' : 'tap';
+                syncSettingsUI();
+                showToast('Record mode: ' + settings.recordMode.toUpperCase() + ' (reload for hold binding)', '#1db9c3');
+            });
+            dom.toggleEchoBtn.addEventListener('click', function () { settings.echoEnabled = !settings.echoEnabled; syncSettingsUI(); });
+            dom.toggleWarmthBtn.addEventListener('click', function () { settings.warmth = !settings.warmth; syncSettingsUI(); });
+            dom.toggleReverbBtn.addEventListener('click', function () { settings.reverb = !settings.reverb; syncSettingsUI(); });
+            dom.toggleNoiseBtn.addEventListener('click', function () { settings.noiseSuppression = !settings.noiseSuppression; syncSettingsUI(); });
+            dom.toggleLowcutBtn.addEventListener('click', function () { settings.lowCutFilter = !settings.lowCutFilter; syncSettingsUI(); });
+            dom.toggleMonitorBtn.addEventListener('click', function () { settings.monitorMic = !settings.monitorMic; syncSettingsUI(); });
+            dom.settingsFormatSelect.addEventListener('change', function () {
+                settings.exportFormat = dom.settingsFormatSelect.value;
+                syncSettingsUI();
+                updateExportEstimate();
+            });
+            dom.settingsResetBtn.addEventListener('click', function () {
+                settings = {
+                    recordMode: 'tap',
+                    echoEnabled: true,
+                    echoVolume: 0.14,
+                    echoDelay: 0.18,
+                    warmth: true,
+                    reverb: true,
+                    noiseSuppression: true,
+                    lowCutFilter: true,
+                    monitorMic: false,
+                    exportFormat: 'wav',
+                    selectedPresetId: 'original'
+                };
+                syncSettingsUI();
+                showToast('Settings reset to Studio defaults', '#10b981');
+            });
+
+            document.querySelectorAll('.quick-preset-chip').forEach(function (chip) {
+                chip.addEventListener('click', function () {
+                    const id = chip.getAttribute('data-quick-preset');
+                    const preset = PRESETS.find(function (p) { return p.id === id; }) || PRESETS[0];
+                    if (!isPresetUnlocked(preset)) {
+                        promptLockedPreset(preset);
+                        return;
+                    }
+                    settings.selectedPresetId = id;
+                    syncSettingsUI();
+                    showToast('Active preset: ' + preset.name, '#1db9c3');
+                });
+            });
+
+            dom.openVolumeModalBtn.addEventListener('click', function () {
+                const vals = [0.05, 0.10, 0.14, 0.20, 0.30, 0.40, 0.50, 0.60];
+                openRadioModal('Echo volume', vals.map(function (v) {
+                    return { label: Math.round(v * 100) + '%' + (v === 0.14 ? ' (Studio Default)' : ''), active: Math.abs(settings.echoVolume - v) < 0.01, onSelect: function () { settings.echoVolume = v; syncSettingsUI(); } };
+                }));
+            });
+            dom.openDelayModalBtn.addEventListener('click', function () {
+                const vals = [0.10, 0.18, 0.25, 0.35, 0.45, 0.60];
+                openRadioModal('Echo delay', vals.map(function (v) {
+                    return { label: v.toFixed(2) + 's' + (v === 0.18 ? ' (Studio Default)' : ''), active: Math.abs(settings.echoDelay - v) < 0.01, onSelect: function () { settings.echoDelay = v; syncSettingsUI(); } };
+                }));
+            });
+            dom.radioModalCancel.addEventListener('click', function () { dom.radioModal.classList.add('hidden'); });
+
+            dom.headerAuthBtn.addEventListener('click', function () {
+                switchAuthTab('login');
+                dom.authModal.classList.remove('hidden');
+            });
+            dom.authModalClose.addEventListener('click', function () { dom.authModal.classList.add('hidden'); });
+            dom.authTabLogin.addEventListener('click', function () { switchAuthTab('login'); });
+            dom.authTabRegister.addEventListener('click', function () { switchAuthTab('register'); });
+            dom.authTabOtp.addEventListener('click', function () { switchAuthTab('otp'); });
+
+            dom.googleGisBtn.addEventListener('click', triggerGoogleSignIn);
+
+            dom.authSignoutBtn.addEventListener('click', function () {
+                sessionUser = null;
+                saveJson(SESSION_KEY, null);
+                syncSettingsUI();
+                renderRecordingsList();
+                showToast('Signed out to Guest (5/16)', '#f59e0b');
+            });
+
+            dom.loginSubmitBtn.addEventListener('click', function () {
+                const ident = (dom.loginIdentifier.value || '').trim();
+                const pass = dom.loginPassword.value || '';
+                if (!ident || !pass) { showToast('Enter Gmail/Username and Password', '#f59e0b'); return; }
+                const u = findUserByIdentifier(ident);
+                if (!u || (u.password && u.password !== pass)) {
+                    showToast('Invalid credentials', '#ef4444');
+                    return;
+                }
+                setSessionUser(u);
+            });
+
+            dom.gmailQuickBtn.addEventListener('click', function () {
+                connectGmailAccount(dom.gmailQuickInput.value, '', 'gmail_quick');
+            });
+
+            dom.regSubmitBtn.addEventListener('click', function () {
+                const gmail = (dom.regGmail.value || '').trim().toLowerCase();
+                const pass = dom.regPassword.value || '';
+                if (!gmail || !gmail.includes('@') || pass.length < 4) {
+                    showToast('Provide valid Gmail and password (4+ chars)', '#f59e0b');
+                    return;
+                }
+                const u = {
+                    name: (dom.regName.value || '').trim() || gmail.split('@')[0],
+                    gmail: gmail,
+                    mobile: (dom.regMobile.value || '').trim(),
+                    username: (dom.regUsername.value || '').trim() || gmail.split('@')[0],
+                    password: pass,
+                    provider: 'local',
+                    plan: (grants[gmail] && grants[gmail].plan) || 'free',
+                    echoAllowed: true,
+                    mp3Allowed: false,
+                    otpResets: 0,
+                    createdAt: Date.now()
+                };
+                users = users.filter(function (item) { return (item.gmail || '').toLowerCase() !== gmail; }).concat([u]);
+                saveJson(USERS_KEY, users);
+                setSessionUser(u);
+            });
+
+            dom.otpChannelEmail.addEventListener('click', function () {
+                otpChannel = 'email';
+                dom.otpChannelEmail.className = 'flex-1 py-2 rounded-lg bg-white/15 text-xs font-semibold text-white';
+                dom.otpChannelMobile.className = 'flex-1 py-2 rounded-lg bg-white/5 text-xs font-semibold text-neutral-300';
+            });
+            dom.otpChannelMobile.addEventListener('click', function () {
+                otpChannel = 'mobile';
+                dom.otpChannelMobile.className = 'flex-1 py-2 rounded-lg bg-white/15 text-xs font-semibold text-white';
+                dom.otpChannelEmail.className = 'flex-1 py-2 rounded-lg bg-white/5 text-xs font-semibold text-neutral-300';
+            });
+            dom.otpIdentifier.addEventListener('input', updateOtpRemainingLabel);
+
+            dom.otpSendBtn.addEventListener('click', function () {
+                const ident = (dom.otpIdentifier.value || '').trim();
+                const u = findUserByIdentifier(ident);
+                if (!u) { showToast('Account not found', '#ef4444'); return; }
+                if ((u.otpResets || 0) >= 2) {
+                    showToast('OTP reset limit reached (2/2) — contact Admin', '#ef4444');
+                    return;
+                }
+                const code = String(Math.floor(100000 + Math.random() * 900000));
+                pendingOtp = { gmail: (u.gmail || '').toLowerCase(), code: code };
+                const dest = otpChannel === 'email' ? (u.gmail || ident) : (u.mobile || ident);
+                if (dom.otpDeliveryPreview) {
+                    dom.otpDeliveryPreview.textContent = 'OTP Preview (' + otpChannel.toUpperCase() + ' → ' + dest + '): ' + code;
+                    dom.otpDeliveryPreview.classList.remove('hidden');
+                }
+                showToast('OTP sent to ' + dest + ': ' + code, '#1db9c3');
+            });
+
+            dom.otpResetBtn.addEventListener('click', function () {
+                const code = (dom.otpCodeInput.value || '').trim();
+                const newPass = dom.otpNewPassword.value || '';
+                if (!pendingOtp || code !== pendingOtp.code) { showToast('Invalid OTP code', '#ef4444'); return; }
+                if (newPass.length < 4) { showToast('Password must be 4+ chars', '#f59e0b'); return; }
+                const u = users.find(function (item) { return (item.gmail || '').toLowerCase() === pendingOtp.gmail; });
+                if (!u) return;
+                if ((u.otpResets || 0) >= 2) { showToast('OTP limit reached (2/2)', '#ef4444'); return; }
+                u.password = newPass;
+                u.otpResets = (u.otpResets || 0) + 1;
+                pendingOtp = null;
+                if (dom.otpDeliveryPreview) dom.otpDeliveryPreview.classList.add('hidden');
+                saveJson(USERS_KEY, users);
+                updateOtpRemainingLabel();
+                renderAdminPanel();
+                showToast('Password updated (' + u.otpResets + '/2 resets used)', '#10b981');
+                switchAuthTab('login');
+            });
+
+            dom.adminLoginClose.addEventListener('click', function () { dom.adminLoginModal.classList.add('hidden'); });
+            dom.adminLoginSubmit.addEventListener('click', function () {
+                const u = (dom.adminUserInput.value || '').trim();
+                const p = dom.adminPassInput.value || '';
+                if (u === ADMIN_USER && p === ADMIN_PASS) {
+                    adminUnlocked = true;
+                    adminSessionStartedAt = Date.now();
+                    updateAuthUI();
+                    renderRecordingsList();
+                    dom.adminLoginModal.classList.add('hidden');
+                    renderAdminPanel();
+                    dom.adminModal.classList.remove('hidden');
+                    showToast('Admin unlocked (16/16 Presets) — Shakil Rain', '#10b981');
+                } else {
+                    showToast('Invalid admin credentials', '#ef4444');
+                }
+            });
+
+            document.querySelectorAll('.accent-swatch').forEach(function (swatch) {
+                swatch.addEventListener('click', function () {
+                    dom.adminAccentInput.value = swatch.getAttribute('data-accent');
+                });
+            });
+
+            dom.adminSaveBrandingBtn.addEventListener('click', function () {
+                const rawTitle = (dom.adminTitleInput.value || '').trim();
+                branding.title = rawTitle ? escapeHtml(rawTitle) : 'EC<span class="text-[#ef4444]">O</span> <span class="text-white">SRAIN</span>';
+                branding.banner = (dom.adminBannerInput.value || '').trim();
+                branding.bannerEnabled = !!(dom.adminBannerEnabled && dom.adminBannerEnabled.checked);
+                branding.iconStyle = (dom.adminIconStyleSelect && dom.adminIconStyleSelect.value) || 'classic';
+                branding.accent = dom.adminAccentInput.value || '#1db9c3';
+                saveJson(BRANDING_KEY, branding);
+                applyBranding();
+                showToast('Branding, icon style & notification updated', '#10b981');
+            });
+
+            dom.adminGrantBtn.addEventListener('click', function () {
+                const email = (dom.adminGrantEmail.value || '').trim().toLowerCase();
+                const plan = dom.adminGrantPlan.value || 'free';
+                if (!email || !email.includes('@')) { showToast('Enter valid Gmail', '#f59e0b'); return; }
+                const isPro = plan !== 'free';
+                grants[email] = { plan: plan, echoAllowed: true, mp3Allowed: isPro, updatedAt: Date.now() };
+                let u = users.find(function (item) { return (item.gmail || '').toLowerCase() === email; });
+                if (!u) {
+                    u = { name: email.split('@')[0], gmail: email, username: email.split('@')[0], password: '', provider: 'admin_grant', plan: plan, echoAllowed: true, mp3Allowed: isPro, otpResets: 0, createdAt: Date.now() };
+                    users.push(u);
+                } else {
+                    u.plan = plan;
+                    u.mp3Allowed = isPro;
+                }
+                saveJson(GRANTS_KEY, grants);
+                saveJson(USERS_KEY, users);
+                updateAuthUI();
+                renderRecordingsList();
+                renderAdminPanel();
+                showToast('Activated ' + plan.toUpperCase() + ' for ' + email, '#10b981');
+            });
+
+            dom.adminSearchInput.addEventListener('input', renderAdminPanel);
+            document.querySelectorAll('.admin-filter-chip').forEach(function (chip) {
+                chip.addEventListener('click', function () {
+                    adminFilter = chip.getAttribute('data-admin-filter') || 'all';
+                    document.querySelectorAll('.admin-filter-chip').forEach(function (c) {
+                        const active = c === chip;
+                        c.className = 'admin-filter-chip px-2.5 py-1 rounded-full text-[11px] ' +
+                            (active ? 'bg-[#1db9c3] text-[#111] font-bold' : 'bg-white/10 text-neutral-200 font-semibold');
+                    });
+                    renderAdminPanel();
+                });
+            });
+
+            dom.presetLockClose.addEventListener('click', function () { dom.presetLockModal.classList.add('hidden'); });
+            dom.exportModalClose.addEventListener('click', function () { dom.exportModal.classList.add('hidden'); });
+            dom.exportPresetSelect.addEventListener('change', function () {
+                const chosen = PRESETS.find(function (p) { return p.id === dom.exportPresetSelect.value; }) || PRESETS[0];
+                if (!isPresetUnlocked(chosen)) {
+                    dom.exportPresetSelect.value = 'original';
+                    promptLockedPreset(chosen);
+                    return;
+                }
+                lastExportBlob = null;
+                lastExportFilename = '';
+                updateExportEstimate();
+            });
+            dom.exportAuditionBtn.addEventListener('click', async function () {
+                if (!exportModalRec) return;
+                const preset = PRESETS.find(function (p) { return p.id === dom.exportPresetSelect.value; }) || PRESETS[0];
+                if (!isPresetUnlocked(preset)) { promptLockedPreset(preset); return; }
+                await playBlobWithPreset(exportModalRec.blob, preset, preset.id === 'studio_vocal');
+            });
+            dom.exportDownloadBtn.addEventListener('click', async function () {
+                if (!exportModalRec) return;
+                try {
+                    const preset = PRESETS.find(function (p) { return p.id === dom.exportPresetSelect.value; }) || PRESETS[0];
+                    if (!isPresetUnlocked(preset)) { promptLockedPreset(preset); return; }
+                    const rendered = await renderPresetWavBlob(exportModalRec.blob, preset, preset.id === 'studio_vocal');
+                    const filename = sanitizeName(exportModalRec.name) + '_' + preset.id + '.wav';
+                    lastExportBlob = rendered;
+                    lastExportFilename = filename;
+                    triggerDownload(rendered, filename);
+                } catch (_) {
+                    showToast('Download failed', '#ef4444');
+                }
+            });
+            dom.exportGmailShareBtn.addEventListener('click', async function () {
+                if (!exportModalRec) return;
+                try {
+                    const preset = PRESETS.find(function (p) { return p.id === dom.exportPresetSelect.value; }) || PRESETS[0];
+                    if (!isPresetUnlocked(preset)) { promptLockedPreset(preset); return; }
+                    const blob = lastExportBlob || await renderPresetWavBlob(exportModalRec.blob, preset, preset.id === 'studio_vocal');
+                    const filename = lastExportFilename || (sanitizeName(exportModalRec.name) + '_' + preset.id + '.wav');
+                    lastExportBlob = blob;
+                    lastExportFilename = filename;
+                    const file = new File([blob], filename, { type: 'audio/wav' });
+                    if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+                        await navigator.share({
+                            files: [file],
+                            title: filename,
+                            text: 'SRAIN ECHO (' + preset.name + ') — Copyright-Free WAV audio.'
+                        });
+                        showToast('Shared ' + filename + ' via share sheet', '#10b981');
+                    } else {
+                        triggerDownload(blob, filename);
+                        const subj = encodeURIComponent('SRAIN ECHO Audio: ' + filename);
+                        const body = encodeURIComponent(
+                            'File downloaded to your Downloads folder: ' + filename + '\n' +
+                            'Preset: ' + preset.name + '\n' +
+                            'Please attach ' + filename + ' from Downloads before sending.'
+                        );
+                        window.location.href = 'mailto:?subject=' + subj + '&body=' + body;
+                        showToast('WAV downloaded → Mail compose opened to attach ' + filename, '#1db9c3');
+                    }
+                } catch (_) {
+                    showToast('Gmail share cancelled or unavailable', '#f59e0b');
+                }
+            });
+
+            dom.renameCancelBtn.addEventListener('click', function () { dom.renameModal.classList.add('hidden'); });
+            dom.renameSaveBtn.addEventListener('click', function () {
+                if (!renameTargetId) return;
+                const val = (dom.renameInput.value || '').trim();
+                const rec = recordings.find(function (r) { return r.id === renameTargetId; });
+                if (rec && val) {
+                    rec.name = val;
+                    saveRecordingToDB(rec);
+                    renderRecordingsList();
+                    showToast('Renamed recording', '#10b981');
+                }
+                renameTargetId = null;
+                dom.renameModal.classList.add('hidden');
+            });
+
+            dom.copyPhoneBtn.addEventListener('click', function () { copyText('+974 3074 2973', 'Phone copied'); });
+            dom.copyEmailBtn.addEventListener('click', function () { copyText('shakilrain85@gmail.com', 'Gmail copied'); });
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            try {
+                cacheDom();
+                bindEvents();
+                applyBranding();
+                syncSettingsUI();
+                renderGoogleAccountPicker();
+                initDatabase();
+                renderAdminPanel();
+            } catch (err) {
+                showToast('Startup notice: ' + (err && err.message ? err.message : 'Check console'), '#f59e0b');
+            }
+        });
+    })();
+    </script>
+</body>
+</html>
+```

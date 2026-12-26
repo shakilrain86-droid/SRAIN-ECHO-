@@ -1,0 +1,539 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Non-PII public profile and studio plan status for an authenticated SRAIN ECHO user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "User display name shown in the studio header."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Studio handle derived from profile."
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional avatar URL from Google Sign-In."
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["free", "1m", "2m", "3m", "6m", "1y", "lifetime"],
+          "description": "Active subscription tier managed exclusively by admins."
+        },
+        "echoAllowed": {
+          "type": "boolean",
+          "description": "Admin-controlled permission for Echo processing."
+        },
+        "mp3Allowed": {
+          "type": "boolean",
+          "description": "Admin-controlled permission for MP3 downloads."
+        },
+        "voiceChangersAllowed": {
+          "type": "boolean",
+          "description": "Admin-controlled permission for DSP voice converter presets."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "username",
+        "plan",
+        "echoAllowed",
+        "mp3Allowed",
+        "voiceChangersAllowed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document storing user email and contact info accessible only to the owner or verified admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Verified account email address."
+        },
+        "mobile": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Optional contact phone number."
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["google", "gmail", "local"],
+          "description": "Authentication provider identifier."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": ["uid", "email", "provider", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Cloud-synced studio audio preferences for the authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "recordMode": {
+          "type": "string",
+          "enum": ["tap", "hold"],
+          "description": "Recording button gesture mode."
+        },
+        "echoEnabled": {
+          "type": "boolean",
+          "description": "Whether echo processing is enabled."
+        },
+        "echoVolume": {
+          "type": "number",
+          "description": "Echo wet mix ratio from 0.1 to 0.9."
+        },
+        "echoDelay": {
+          "type": "number",
+          "description": "Echo delay step from 0.1 to 0.9 seconds."
+        },
+        "warmth": {
+          "type": "boolean",
+          "description": "Warmth EQ switch."
+        },
+        "reverb": {
+          "type": "boolean",
+          "description": "Room reverb tail switch."
+        },
+        "noiseSuppression": {
+          "type": "boolean",
+          "description": "Noise gate and suppression switch."
+        },
+        "lowCutFilter": {
+          "type": "boolean",
+          "description": "High-pass low-cut filter switch."
+        },
+        "broadcastLeveler": {
+          "type": "boolean",
+          "description": "Broadcast auto-leveler switch."
+        },
+        "voiceThickness": {
+          "type": "number",
+          "description": "Voice thickness adjustment from -10 to +10."
+        },
+        "voiceSize": {
+          "type": "number",
+          "description": "Voice size shift from -6 to +6."
+        },
+        "ambientShift": {
+          "type": "boolean",
+          "description": "Animated background gradient switch."
+        },
+        "monitorMic": {
+          "type": "boolean",
+          "description": "Live mic monitoring switch."
+        },
+        "exportFormat": {
+          "type": "string",
+          "enum": ["mp3", "wav"],
+          "description": "Default export format."
+        },
+        "selectedPresetId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Currently selected audio preset ID."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "ar", "ne", "ur", "hi", "roman"],
+          "description": "Selected UI language."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest settings update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "recordMode",
+        "echoEnabled",
+        "echoVolume",
+        "echoDelay",
+        "warmth",
+        "reverb",
+        "noiseSuppression",
+        "lowCutFilter",
+        "broadcastLeveler",
+        "voiceThickness",
+        "voiceSize",
+        "ambientShift",
+        "monitorMic",
+        "exportFormat",
+        "selectedPresetId",
+        "language",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecordingMeta": {
+      "title": "RecordingMeta",
+      "description": "Cloud metadata index for a user's recording or Drive backup (never stores binary audio blobs).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Recording display title."
+        },
+        "duration": {
+          "type": "number",
+          "description": "Audio duration in seconds."
+        },
+        "mimeType": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Original audio MIME type."
+        },
+        "presetId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Assigned echo preset ID."
+        },
+        "driveFileId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional Google Drive file ID after backup."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": ["ownerId", "name", "duration", "mimeType", "presetId", "createdAt", "updatedAt"]
+    },
+    "PlanGrant": {
+      "title": "PlanGrant",
+      "description": "Admin-managed subscription plan grant keyed by sanitized lowercase email hash or slug.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Lowercase email address granted access."
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["free", "1m", "2m", "3m", "6m", "1y", "lifetime"],
+          "description": "Assigned subscription tier."
+        },
+        "echoAllowed": {
+          "type": "boolean",
+          "description": "Whether echo processing is enabled for this grant."
+        },
+        "mp3Allowed": {
+          "type": "boolean",
+          "description": "Whether MP3 downloads are enabled for this grant."
+        },
+        "voiceChangersAllowed": {
+          "type": "boolean",
+          "description": "Whether voice converter presets are enabled for this grant."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID that issued or updated the grant."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": [
+        "email",
+        "plan",
+        "echoAllowed",
+        "mp3Allowed",
+        "voiceChangersAllowed",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FeedbackItem": {
+      "title": "FeedbackItem",
+      "description": "User feedback, bug report, feature request, or star review submitted to admins.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Submitting user Firebase Auth UID."
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name of submitter."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["suggestion", "bug", "feature", "review"],
+          "description": "Feedback classification."
+        },
+        "rating": {
+          "type": "number",
+          "description": "Star rating between 1 and 5."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500,
+          "description": "User feedback message content."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "ar", "ne", "ur", "hi", "roman"],
+          "description": "Language used when submitting."
+        },
+        "adminReply": {
+          "type": "string",
+          "maxLength": 1500,
+          "description": "Official reply written by an admin."
+        },
+        "resolved": {
+          "type": "boolean",
+          "description": "Terminal resolution state managed by admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "senderName",
+        "category",
+        "rating",
+        "text",
+        "language",
+        "resolved",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BrandingConfig": {
+      "title": "BrandingConfig",
+      "description": "Publicly readable app branding and feature flag configuration edited only by admins.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Header brand title."
+        },
+        "banner": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Optional announcement banner text."
+        },
+        "bannerEnabled": {
+          "type": "boolean",
+          "description": "Toggle for showing announcement banner."
+        },
+        "accent": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Hex accent color."
+        },
+        "iconStyle": {
+          "type": "string",
+          "enum": ["classic", "pill", "studio"],
+          "description": "Header icon treatment."
+        },
+        "echoEnabled": {
+          "type": "boolean",
+          "description": "Global echo feature flag."
+        },
+        "uploadEnabled": {
+          "type": "boolean",
+          "description": "Global upload feature flag."
+        },
+        "voiceChangersEnabled": {
+          "type": "boolean",
+          "description": "Global voice changer feature flag."
+        },
+        "guestDownloadEnabled": {
+          "type": "boolean",
+          "description": "Global guest download permission."
+        },
+        "ambientShiftEnabled": {
+          "type": "boolean",
+          "description": "Global ambient background animation flag."
+        },
+        "showDeveloperCredit": {
+          "type": "boolean",
+          "description": "Global developer badge visibility."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID that last saved branding."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": [
+        "title",
+        "banner",
+        "bannerEnabled",
+        "accent",
+        "iconStyle",
+        "echoEnabled",
+        "uploadEnabled",
+        "voiceChangersEnabled",
+        "guestDownloadEnabled",
+        "ambientShiftEnabled",
+        "showDeveloperCredit",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "AdminRegistry": {
+      "title": "AdminRegistry",
+      "description": "Trusted admin role assignment document managed exclusively by existing admins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin Firebase Auth UID."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Role tag locked to admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        }
+      },
+      "required": ["uid", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public-safe user profile and subscription state owned by userId."
+    },
+    "/users/{userId}/private/info": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "PII-isolated private user contact record (email, mobile) readable only by owner or admin."
+    },
+    "/users/{userId}/settings/app": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Cloud-synced studio audio settings owned by userId."
+    },
+    "/users/{userId}/recordings/{recordingId}": {
+      "schema": { "$ref": "#/entities/RecordingMeta" },
+      "description": "Metadata index of a user's recordings and Google Drive backup file IDs."
+    },
+    "/grants/{grantId}": {
+      "schema": { "$ref": "#/entities/PlanGrant" },
+      "description": "Admin-issued subscription plan grants keyed by sanitized email slug."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/FeedbackItem" },
+      "description": "User feedback, bug reports, feature requests, and star reviews."
+    },
+    "/config/branding": {
+      "schema": { "$ref": "#/entities/BrandingConfig" },
+      "description": "Global branding and feature flags readable publicly and editable by admins."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRegistry" },
+      "description": "Trusted admin allowlist documents."
+    }
+  }
+}

@@ -1,0 +1,387 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #1f2226;
+  --bg-header: #181a1e;
+  --bg-surface: #202327;
+  --bg-surface-elevated: #282c31;
+  --border-subtle: rgba(255, 255, 255, 0.09);
+  --text-primary: #f4f5f7;
+  --text-secondary: #a1a7b3;
+  --accent: #4bb4c0;
+  --accent-soft: rgba(75, 180, 192, 0.18);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .font-mono-tabular {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-timer-clean {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+
+  html[lang='ar'],
+  html[lang='ar'] body,
+  html[lang='ar'] #root {
+    font-family: 'Cairo', 'Noto Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+
+  html[lang='ur'],
+  html[lang='ur'] body,
+  html[lang='ur'] #root {
+    font-family: 'Noto Nastaliq Urdu', 'Noto Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+
+  html[lang='ur'] h1,
+  html[lang='ur'] h2,
+  html[lang='ur'] h3,
+  html[lang='ur'] strong,
+  html[lang='ur'] .font-bold,
+  html[lang='ur'] .font-extrabold {
+    font-family: 'Noto Sans Arabic', 'Cairo', 'Plus Jakarta Sans', system-ui, sans-serif;
+    font-weight: 700;
+  }
+
+  html[lang='ur'] button,
+  html[lang='ur'] p,
+  html[lang='ur'] span,
+  html[lang='ur'] label {
+    line-height: 1.7;
+  }
+
+  html[lang='hi'],
+  html[lang='hi'] body,
+  html[lang='hi'] #root,
+  html[lang='ne'],
+  html[lang='ne'] body,
+  html[lang='ne'] #root {
+    font-family: 'Noto Sans Devanagari', 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+}
+
+/* Smooth automatic multi-hue ambient background (icons & controls stay crisp) */
+@keyframes srainAmbientCanvas {
+  0% {
+    background-position: 0% 20%;
+    filter: hue-rotate(0deg) saturate(1.1);
+  }
+  25% {
+    background-position: 60% 35%;
+    filter: hue-rotate(38deg) saturate(1.22);
+  }
+  50% {
+    background-position: 100% 65%;
+    filter: hue-rotate(92deg) saturate(1.18);
+  }
+  75% {
+    background-position: 35% 85%;
+    filter: hue-rotate(-32deg) saturate(1.22);
+  }
+  100% {
+    background-position: 0% 20%;
+    filter: hue-rotate(0deg) saturate(1.1);
+  }
+}
+
+.srain-ambient-layer {
+  background: radial-gradient(circle at 18% 22%, rgba(75, 180, 192, 0.34), transparent 52%),
+              radial-gradient(circle at 84% 72%, rgba(99, 102, 241, 0.28), transparent 50%),
+              radial-gradient(circle at 52% 92%, rgba(16, 185, 129, 0.24), transparent 48%),
+              #1d2024;
+  background-size: 185% 185%;
+}
+
+.srain-ambient-active {
+  animation: srainAmbientCanvas 18s ease-in-out infinite;
+}
+
+@keyframes srainRecordPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.48), 0 14px 32px rgba(0, 0, 0, 0.42);
+  }
+  50% {
+    box-shadow: 0 0 0 18px rgba(239, 68, 68, 0), 0 18px 36px rgba(0, 0, 0, 0.5);
+  }
+}
+
+.record-pulse {
+  animation: srainRecordPulse 1.35s ease-in-out infinite;
+}
+
+/* Discreet left-corner developer icon gentle radar pulse */
+@keyframes srainDevPulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.72;
+  }
+  70% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+.srain-dev-pulse::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 1.5px solid var(--accent);
+  animation: srainDevPulse 2.6s ease-out infinite;
+  pointer-events: none;
+}
+
+/* Unique rotating conic aura & smooth auto-cycling micro-ticker */
+@keyframes srainEmblemSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.srain-emblem-ring::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 9999px;
+  background: conic-gradient(from 0deg, var(--accent), #facc15, transparent 45%, var(--accent));
+  animation: srainEmblemSpin 5s linear infinite;
+  opacity: 0.78;
+  pointer-events: none;
+}
+
+@keyframes srainTickerFade {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  82% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.srain-ticker-word {
+  animation: srainTickerFade 2.6s ease-in-out infinite;
+}
+
+/* Splash Intro Motion: floating logo, pulsing echo rings, dancing EQ bars */
+@keyframes srainLogoFloat {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-9px) scale(1.03);
+  }
+}
+
+.srain-logo-float {
+  animation: srainLogoFloat 3.6s ease-in-out infinite;
+}
+
+@keyframes srainWavePulse {
+  0% {
+    transform: scale(0.76);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+.srain-wave-ring {
+  animation: srainWavePulse 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.srain-wave-ring-delay-1 {
+  animation-delay: 1.05s;
+}
+
+.srain-wave-ring-delay-2 {
+  animation-delay: 2.1s;
+}
+
+@keyframes srainEqBounce {
+  0%,
+  100% {
+    transform: scaleY(0.28);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.srain-eq-bar {
+  transform-origin: center;
+  animation: srainEqBounce 1.15s ease-in-out infinite;
+}
+
+@keyframes srainSplashTextFade {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  12%,
+  88% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+.srain-splash-text-fade {
+  animation: srainSplashTextFade 4s ease-in-out infinite;
+}
+
+@keyframes srainInstallSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(24px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.srain-install-slide-up {
+  animation: srainInstallSlideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* AI-style shimmering highlight & soft rotating glow for Install App menu item */
+@keyframes srainInstallShimmer {
+  0% {
+    background-position: -180% 0;
+  }
+  100% {
+    background-position: 180% 0;
+  }
+}
+
+.srain-install-menu-glow {
+  position: relative;
+  overflow: hidden;
+  background-image: linear-gradient(
+    110deg,
+    rgba(75, 180, 192, 0.14) 20%,
+    rgba(56, 189, 248, 0.28) 45%,
+    rgba(250, 204, 21, 0.16) 55%,
+    rgba(75, 180, 192, 0.14) 80%
+  );
+  background-size: 260% 100%;
+  animation: srainInstallShimmer 4.2s linear infinite;
+}
+
+@keyframes srainInstallIconBreathing {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(75, 180, 192, 0.55);
+  }
+  50% {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 5px rgba(75, 180, 192, 0);
+  }
+}
+
+.srain-install-icon-pulse {
+  animation: srainInstallIconBreathing 2.4s ease-in-out infinite;
+}
+
+@keyframes srainAiWordPop {
+  0% {
+    opacity: 0.7;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.srain-ai-word-pop {
+  animation: srainAiWordPop 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.srain-install-dock-glow {
+  background-image: linear-gradient(
+    110deg,
+    rgba(24, 30, 36, 0.96) 15%,
+    rgba(75, 180, 192, 0.22) 45%,
+    rgba(56, 189, 248, 0.26) 55%,
+    rgba(24, 30, 36, 0.96) 85%
+  );
+  background-size: 260% 100%;
+  animation: srainInstallShimmer 4.6s linear infinite;
+}
+
+@keyframes srainArrowGlide {
+  0%,
+  100% {
+    transform: translateX(0);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translateX(3px);
+    opacity: 1;
+  }
+}
+
+.srain-arrow-glide {
+  animation: srainArrowGlide 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .record-pulse,
+  .srain-ambient-active,
+  .srain-dev-pulse::before,
+  .srain-emblem-ring::before,
+  .srain-ticker-word,
+  .srain-logo-float,
+  .srain-wave-ring,
+  .srain-eq-bar,
+  .srain-splash-text-fade,
+  .srain-install-slide-up,
+  .srain-install-menu-glow,
+  .srain-install-icon-pulse,
+  .srain-ai-word-pop,
+  .srain-install-dock-glow,
+  .srain-arrow-glide {
+    animation: none;
+  }
+}

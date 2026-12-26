@@ -1,0 +1,441 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Reusable Hardened Primitives
+    // ------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'shakilrain86@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidPlan(plan) {
+      return plan in ['free', '1m', '2m', '3m', '6m', '1y', 'lifetime'];
+    }
+
+    function isValidLang(lang) {
+      return lang in ['en', 'ar', 'ne', 'ur', 'hi', 'roman'];
+    }
+
+    // ------------------------------------------------------------------
+    // Validation Blueprints (no resource/existing calls inside helpers)
+    // ------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'uid', 'displayName', 'username', 'plan',
+        'echoAllowed', 'mp3Allowed', 'voiceChangersAllowed',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'displayName', 'username', 'photoUrl', 'plan',
+        'echoAllowed', 'mp3Allowed', 'voiceChangersAllowed',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+      data.username is string && data.username.size() >= 1 && data.username.size() <= 60 &&
+      (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+      isValidPlan(data.plan) &&
+      data.echoAllowed is bool &&
+      data.mp3Allowed is bool &&
+      data.voiceChangersAllowed is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'provider', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly(['uid', 'email', 'mobile', 'provider', 'createdAt', 'updatedAt']) &&
+      isValidId(data.uid) &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+      (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 32)) &&
+      data.provider in ['google', 'gmail', 'local'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidUserSettings(data) {
+      return data.keys().hasAll([
+        'ownerId', 'recordMode', 'echoEnabled', 'echoVolume', 'echoDelay',
+        'warmth', 'reverb', 'noiseSuppression', 'lowCutFilter', 'broadcastLeveler',
+        'voiceThickness', 'voiceSize', 'ambientShift', 'monitorMic',
+        'exportFormat', 'selectedPresetId', 'language', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'recordMode', 'echoEnabled', 'echoVolume', 'echoDelay',
+        'warmth', 'reverb', 'noiseSuppression', 'lowCutFilter', 'broadcastLeveler',
+        'voiceThickness', 'voiceSize', 'ambientShift', 'monitorMic',
+        'exportFormat', 'selectedPresetId', 'language', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.recordMode in ['tap', 'hold'] &&
+      data.echoEnabled is bool &&
+      data.echoVolume is number && data.echoVolume >= 0 && data.echoVolume <= 1 &&
+      data.echoDelay is number && data.echoDelay >= 0 && data.echoDelay <= 1 &&
+      data.warmth is bool &&
+      data.reverb is bool &&
+      data.noiseSuppression is bool &&
+      data.lowCutFilter is bool &&
+      data.broadcastLeveler is bool &&
+      data.voiceThickness is number && data.voiceThickness >= -10 && data.voiceThickness <= 10 &&
+      data.voiceSize is number && data.voiceSize >= -6 && data.voiceSize <= 6 &&
+      data.ambientShift is bool &&
+      data.monitorMic is bool &&
+      data.exportFormat in ['mp3', 'wav'] &&
+      data.selectedPresetId is string && data.selectedPresetId.size() >= 1 && data.selectedPresetId.size() <= 64 &&
+      data.selectedPresetId.matches('^[a-zA-Z0-9_\\-]+$') &&
+      isValidLang(data.language) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidRecordingMeta(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'duration', 'mimeType', 'presetId', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly(['ownerId', 'name', 'duration', 'mimeType', 'presetId', 'driveFileId', 'createdAt', 'updatedAt']) &&
+      isValidId(data.ownerId) &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+      data.duration is number && data.duration >= 0 && data.duration <= 86400 &&
+      data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 80 &&
+      data.presetId is string && data.presetId.size() >= 1 && data.presetId.size() <= 64 &&
+      data.presetId.matches('^[a-zA-Z0-9_\\-]+$') &&
+      (!('driveFileId' in data) || (data.driveFileId is string && data.driveFileId.size() <= 128)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPlanGrant(data) {
+      return data.keys().hasAll([
+        'email', 'plan', 'echoAllowed', 'mp3Allowed', 'voiceChangersAllowed',
+        'updatedBy', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'email', 'plan', 'echoAllowed', 'mp3Allowed', 'voiceChangersAllowed',
+        'updatedBy', 'createdAt', 'updatedAt'
+      ]) &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+      isValidPlan(data.plan) &&
+      data.echoAllowed is bool &&
+      data.mp3Allowed is bool &&
+      data.voiceChangersAllowed is bool &&
+      isValidId(data.updatedBy) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidFeedbackItem(data) {
+      return data.keys().hasAll([
+        'ownerId', 'senderName', 'category', 'rating', 'text',
+        'language', 'resolved', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'senderName', 'category', 'rating', 'text',
+        'language', 'adminReply', 'resolved', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+      data.category in ['suggestion', 'bug', 'feature', 'review'] &&
+      data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+      data.text is string && data.text.size() >= 1 && data.text.size() <= 1500 &&
+      isValidLang(data.language) &&
+      (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 1500)) &&
+      data.resolved is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidBrandingConfig(data) {
+      return data.keys().hasAll([
+        'title', 'banner', 'bannerEnabled', 'accent', 'iconStyle',
+        'echoEnabled', 'uploadEnabled', 'voiceChangersEnabled',
+        'guestDownloadEnabled', 'ambientShiftEnabled', 'showDeveloperCredit',
+        'updatedBy', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'title', 'banner', 'bannerEnabled', 'accent', 'iconStyle',
+        'echoEnabled', 'uploadEnabled', 'voiceChangersEnabled',
+        'guestDownloadEnabled', 'ambientShiftEnabled', 'showDeveloperCredit',
+        'updatedBy', 'updatedAt'
+      ]) &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+      data.banner is string && data.banner.size() <= 240 &&
+      data.bannerEnabled is bool &&
+      data.accent is string && data.accent.size() == 7 && data.accent.matches('^#[0-9a-fA-F]{6}$') &&
+      data.iconStyle in ['classic', 'pill', 'studio'] &&
+      data.echoEnabled is bool &&
+      data.uploadEnabled is bool &&
+      data.voiceChangersEnabled is bool &&
+      data.guestDownloadEnabled is bool &&
+      data.ambientShiftEnabled is bool &&
+      data.showDeveloperCredit is bool &&
+      isValidId(data.updatedBy) &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRegistry(data) {
+      return data.keys().hasAll(['uid', 'role', 'createdAt']) &&
+      data.keys().hasOnly(['uid', 'role', 'createdAt']) &&
+      isValidId(data.uid) &&
+      data.role == 'admin' &&
+      data.createdAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // Startup Connection Check Sentinel (read-only single doc get)
+    // ------------------------------------------------------------------
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Users (PII isolated under /private/info)
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isVerified() && existing().uid == request.auth.uid);
+
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().plan == 'free' &&
+        incoming().echoAllowed == true &&
+        incoming().mp3Allowed == true &&
+        incoming().voiceChangersAllowed == true &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'username', 'photoUrl', 'updatedAt'])) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'username', 'photoUrl', 'plan',
+              'echoAllowed', 'mp3Allowed', 'voiceChangersAllowed', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // PII-isolated private document
+      match /private/info {
+        allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow list: if false;
+
+        allow create: if isValidId(userId) &&
+          isOwner(userId) &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().uid == userId &&
+          incoming().email == request.auth.token.email &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            (isOwner(userId) &&
+              incoming().email == existing().email &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['mobile', 'provider', 'updatedAt'])) ||
+            isAdmin()
+          );
+
+        allow delete: if isValidId(userId) && isAdmin();
+      }
+
+      // Cloud-synced audio settings
+      match /settings/app {
+        allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow list: if false;
+
+        allow create: if isValidId(userId) &&
+          isOwner(userId) &&
+          isValidUserSettings(incoming()) &&
+          incoming().ownerId == userId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) &&
+          isValidUserSettings(incoming()) &&
+          isOwner(userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'recordMode', 'echoEnabled', 'echoVolume', 'echoDelay',
+            'warmth', 'reverb', 'noiseSuppression', 'lowCutFilter', 'broadcastLeveler',
+            'voiceThickness', 'voiceSize', 'ambientShift', 'monitorMic',
+            'exportFormat', 'selectedPresetId', 'language', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Cloud recording metadata (no binary blobs)
+      match /recordings/{recordingId} {
+        allow get: if isValidId(userId) && isValidId(recordingId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin()) && existing().ownerId == userId;
+
+        allow create: if isValidId(userId) &&
+          isValidId(recordingId) &&
+          isOwner(userId) &&
+          isValidRecordingMeta(incoming()) &&
+          incoming().ownerId == userId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) &&
+          isValidId(recordingId) &&
+          isValidRecordingMeta(incoming()) &&
+          isOwner(userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'presetId', 'driveFileId', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(recordingId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // Admin Subscription Plan Grants
+    // ------------------------------------------------------------------
+    match /grants/{grantId} {
+      allow get: if isValidId(grantId) && (
+        isAdmin() ||
+        (isVerified() && existing().email == request.auth.token.email)
+      );
+      allow list: if isAdmin() || (isVerified() && existing().email == request.auth.token.email);
+
+      allow create: if isValidId(grantId) &&
+        isAdmin() &&
+        isValidPlanGrant(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(grantId) &&
+        isAdmin() &&
+        isValidPlanGrant(incoming()) &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'plan', 'echoAllowed', 'mp3Allowed', 'voiceChangersAllowed', 'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(grantId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Feedback, Bug Reports & Star Reviews
+    // ------------------------------------------------------------------
+    match /feedback/{feedbackId} {
+      allow get: if isValidId(feedbackId) && (
+        isAdmin() ||
+        (isVerified() && existing().ownerId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isVerified() && existing().ownerId == request.auth.uid);
+
+      allow create: if isValidId(feedbackId) &&
+        isVerified() &&
+        isValidFeedbackItem(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().resolved == false &&
+        !('adminReply' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(feedbackId) &&
+        isValidFeedbackItem(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['adminReply', 'resolved', 'updatedAt'])
+        );
+
+      allow delete: if isValidId(feedbackId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Global Public Branding & Feature Flags
+    // ------------------------------------------------------------------
+    match /config/branding {
+      allow get: if true;
+      allow list: if false;
+
+      allow create: if isAdmin() &&
+        isValidBrandingConfig(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidBrandingConfig(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'banner', 'bannerEnabled', 'accent', 'iconStyle',
+          'echoEnabled', 'uploadEnabled', 'voiceChangersEnabled',
+          'guestDownloadEnabled', 'ambientShiftEnabled', 'showDeveloperCredit',
+          'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Trusted Admins Registry
+    // ------------------------------------------------------------------
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(adminUid) &&
+        isAdmin() &&
+        isValidAdminRegistry(incoming()) &&
+        incoming().uid == adminUid &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+  }
+}

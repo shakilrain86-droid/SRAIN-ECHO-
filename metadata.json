@@ -1,0 +1,6 @@
+{
+  "name": "SRAIN ECHO",
+  "description": "Studio voice recorder with echo effects, reliable WAV & MP3 downloads, live A/B preview, and social media sharing.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
