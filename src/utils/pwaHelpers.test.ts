@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  APP_VERSION,
   INSTALL_AUTO_HIDE_MS,
   INSTALL_PROMPT_DELAY_MS,
   SPLASH_AUTO_CLOSE_MS,
@@ -8,6 +9,7 @@ import {
   getPwaUiCopy,
   getSplashSlides,
   shouldShowAutoInstallPopup,
+  shouldShowSplashOnBoot,
 } from './pwaHelpers';
 import { LANGUAGE_OPTIONS } from './i18n';
 
@@ -15,6 +17,16 @@ test('timing constants match requested 1-minute splash and 2-second install popu
   assert.equal(SPLASH_AUTO_CLOSE_MS, 60_000);
   assert.equal(INSTALL_PROMPT_DELAY_MS, 2_000);
   assert.equal(INSTALL_AUTO_HIDE_MS, 60_000);
+});
+
+test('shouldShowSplashOnBoot displays only on first open or app version update', () => {
+  assert.equal(shouldShowSplashOnBoot({ seenVersion: null, currentVersion: APP_VERSION }), true);
+  assert.equal(shouldShowSplashOnBoot({ seenVersion: '2.5.0', currentVersion: APP_VERSION }), true);
+  assert.equal(shouldShowSplashOnBoot({ seenVersion: APP_VERSION, currentVersion: APP_VERSION }), false);
+  assert.equal(
+    shouldShowSplashOnBoot({ seenVersion: null, currentVersion: APP_VERSION, skipParam: true }),
+    false,
+  );
 });
 
 test('detectPlatform accurately classifies iOS, Android, Windows, and Desktop', () => {

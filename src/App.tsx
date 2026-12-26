@@ -64,13 +64,15 @@ import {
   decodeArrayBufferToAudioBuffer,
   extractWaveformFromAudioBuffer,
   getActivePlaybackVisualizerFrame,
+  getOrRenderLiveBuffer,
   playAudioBufferLive,
   renderExportResult,
-  renderPresetAudioBuffer,
+  seekActivePlayback,
   startDualRecorderSession,
   stopActiveAudio,
   triggerSafeDownload,
 } from './utils/audioEngine';
+import { deleteCachedExportsForRecording } from './utils/renderCache';
 import { buildTimestampedTakeName, formatDuration, sanitizeFilename } from './utils/audioExport';
 import { getLanguageDir, getTranslations } from './utils/i18n';
 import {
@@ -107,10 +109,13 @@ import {
 } from './components/PWAInstallUI';
 import { useOnlineStatus, usePWAInstall } from './hooks/usePWAInstall';
 import {
+  APP_VERSION,
   INSTALL_AUTO_HIDE_MS,
   INSTALL_PROMPT_DELAY_MS,
+  SPLASH_SEEN_VERSION_KEY,
   getPwaUiCopy,
   shouldShowAutoInstallPopup,
+  shouldShowSplashOnBoot,
 } from './utils/pwaHelpers';
 import {
   type FullBackupData,
@@ -152,6 +157,7 @@ export default function App() {
   const [micError, setMicError] = useState('');
   const [playingKey, setPlayingKey] = useState<string | null>(null);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [cacheVersion, setCacheVersion] = useState(0);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const [presetModalOpen, setPresetModalOpen] = useState(false);
@@ -180,10 +186,15 @@ export default function App() {
   const [showSplash, setShowSplash] = useState(() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      if (params.get('nosplash') === '1') return false;
-      return true;
+      const skipParam = params.get('nosplash') === '1';
+      const seenVersion = window.localStorage.getItem(SPLASH_SEEN_VERSION_KEY);
+      return shouldShowSplashOnBoot({
+        seenVersion,
+        currentVersion: APP_VERSION,
+        skipParam,
+      });
     } catch {
-      return true;
+      return false;
     }
   });
   const [installDelayElapsed, setInstallDelayElapsed] = useState(false);
@@ -648,6 +659,11 @@ export default function App() {
   }, [isRecording, t.pausedStatus, t.recordingStatus]);
 
   const handleFinishSplash = useCallback(() => {
+    try {
+      window.localStorage.setItem(SPLASH_SEEN_VERSION_KEY, APP_VERSION);
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
     setShowSplash(false);
   }, []);
 
@@ -668,11 +684,16 @@ export default function App() {
     notify(t.toastSavedRec, 'ok');
   }, [currentTake, notify, t.toastSavedRec]);
 
+  const handleSeekPlayback = useCallback((offsetSec: number) => {
+    seekActivePlayback(offsetSec);
+  }, []);
+
   const handlePlayRecording = useCallback(
     async (
       rec: RecordingItem,
       preset: PresetItem,
       mode: 'original' | 'effect',
+      startOffsetSec = 0,
     ) => {
       if (mode === 'effect' && !isPresetUnlockedForPlan(preset, activePlan, isAdmin)) {
         const minPlan = getMinimumPlanForPreset(preset.id);
@@ -688,21 +709,26 @@ export default function App() {
         setStatusMessage(
           mode === 'original' ? `Playing Original — ${rec.name}` : `Playing ${preset.name}`,
         );
-        const decoded = await decodeArrayBufferToAudioBuffer(rec.arrayBuffer, rec.mimeType);
-        if (playRequestIdRef.current !== reqId) return;
-        const rendered = await renderPresetAudioBuffer(
-          decoded,
+        const { buffer: rendered, fromCache } = await getOrRenderLiveBuffer(
+          rec,
           preset,
           settings,
           permissions,
           mode,
         );
         if (playRequestIdRef.current !== reqId) return;
-        const started = playAudioBufferLive(rendered, () => {
-          if (playRequestIdRef.current !== reqId) return;
-          setPlayingKey((prev) => (prev === key ? null : prev));
-          setStatusMessage('Ready');
-        });
+        if (!fromCache) {
+          setCacheVersion((v) => v + 1);
+        }
+        const started = playAudioBufferLive(
+          rendered,
+          () => {
+            if (playRequestIdRef.current !== reqId) return;
+            setPlayingKey((prev) => (prev === key ? null : prev));
+            setStatusMessage('Ready');
+          },
+          startOffsetSec,
+        );
         if (!started) {
           throw new Error('Could not start audio playback.');
         }
@@ -750,6 +776,7 @@ export default function App() {
         );
         triggerSafeDownload(result.blob, result.filename);
         URL.revokeObjectURL(result.url);
+        setCacheVersion((v) => v + 1);
         notify(`${t.toastDownloaded} ${result.filename}`, 'ok');
         return true;
       } catch (err) {
@@ -836,6 +863,8 @@ export default function App() {
         cancelAllPlayback();
       }
       await removeRecording(id);
+      void deleteCachedExportsForRecording(id);
+      setCacheVersion((v) => v + 1);
       if (firebaseUser?.uid && firebaseUser.emailVerified) {
         void deleteRecordingMetaFromCloud(firebaseUser.uid, id).catch(() => {});
       }
@@ -1499,6 +1528,111 @@ export default function App() {
     [handleTokenExpired, notify, workspaceToken],
   );
 
+  const handleQuickShareRecording = useCallback(
+    async (
+      rec: RecordingItem,
+      preset: PresetItem,
+      format: ExportFormat,
+      channel: 'whatsapp' | 'gmail' | 'drive',
+      recipientEmail?: string,
+    ): Promise<boolean> => {
+      const mode = preset.id === 'original' ? 'original' : 'effect';
+      if (mode === 'effect' && !isPresetUnlockedForPlan(preset, activePlan, isAdmin)) {
+        notify(`${preset.name} is locked — choose an unlocked preset`, 'warn');
+        return false;
+      }
+      if ((channel === 'drive' || channel === 'gmail') && !workspaceToken) {
+        setCloudModalOpen(true);
+        notify(
+          channel === 'drive'
+            ? 'Sign in with Google to save audio to Google Drive.'
+            : 'Sign in with Google to send audio via Gmail.',
+          'warn',
+        );
+        return false;
+      }
+      try {
+        const result = await renderExportResult(
+          rec,
+          preset,
+          settings,
+          permissions,
+          format,
+          mode,
+        );
+        setCacheVersion((v) => v + 1);
+        if (channel === 'drive') {
+          const created = await uploadFileToDrive(workspaceToken!, {
+            blob: result.blob,
+            filename: result.filename,
+            mimeType: result.mimeType,
+            useAppFolder: true,
+          });
+          if (firebaseUser?.uid && firebaseUser.emailVerified) {
+            void syncRecordingMetaToCloud(firebaseUser.uid, {
+              id: rec.id,
+              name: rec.name,
+              duration: rec.duration,
+              mimeType: rec.mimeType,
+              presetId: result.presetId,
+              driveFileId: created.id,
+            }).catch(() => {});
+          }
+          URL.revokeObjectURL(result.url);
+          notify(`Saved "${result.filename}" to Google Drive`, 'ok');
+          return true;
+        }
+        if (channel === 'gmail') {
+          if (!recipientEmail || !recipientEmail.includes('@')) {
+            URL.revokeObjectURL(result.url);
+            notify('Enter a valid Gmail recipient address.', 'warn');
+            return false;
+          }
+          await sendGmailMessage(workspaceToken!, {
+            to: recipientEmail,
+            subject: `SRAIN ECHO: ${result.filename}`,
+            body: `Sharing "${rec.name}" (${preset.name}).\n\nSent from SRAIN ECHO Voice Recorder & Echo Studio.`,
+            attachment: {
+              blob: result.blob,
+              filename: result.filename,
+              mimeType: result.mimeType,
+            },
+          });
+          URL.revokeObjectURL(result.url);
+          notify(`Sent "${result.filename}" via Gmail to ${recipientEmail}`, 'ok');
+          return true;
+        }
+        // WhatsApp: prefer native mobile file sharing; fall back to saving the audio file safely
+        const file = new File([result.blob], result.filename, { type: result.mimeType });
+        const nav = navigator as Navigator & {
+          canShare?: (data: ShareData) => boolean;
+        };
+        if (typeof nav.share === 'function' && (!nav.canShare || nav.canShare({ files: [file] }))) {
+          await nav.share({
+            files: [file],
+            title: rec.name,
+            text: `${rec.name} (${preset.name}) — SRAIN ECHO`,
+          });
+          URL.revokeObjectURL(result.url);
+          notify(`Ready to share "${result.filename}" on WhatsApp`, 'ok');
+          return true;
+        }
+        triggerSafeDownload(result.blob, result.filename);
+        URL.revokeObjectURL(result.url);
+        notify(`Saved "${result.filename}" — attach it in WhatsApp`, 'ok');
+        return true;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return false;
+        }
+        if (err instanceof WorkspaceAuthError) handleTokenExpired();
+        notify(err instanceof Error ? err.message : 'Share failed', 'err');
+        return false;
+      }
+    },
+    [activePlan, firebaseUser, handleTokenExpired, isAdmin, notify, permissions, settings, workspaceToken],
+  );
+
   const handleSyncSettingsUp = useCallback(async () => {
     if (!firebaseUser?.uid || !firebaseUser.emailVerified) return;
     await syncUserSettingsToCloud(firebaseUser.uid, settings);
@@ -1747,9 +1881,14 @@ export default function App() {
             defaultPresetId={activePreset.id}
             playingKey={playingKey}
             downloadingKey={downloadingKey}
+            cacheVersion={cacheVersion}
+            cloudConnected={Boolean(workspaceToken)}
+            defaultShareEmail={firebaseUser?.email || sessionUser?.gmail || ''}
             onPlay={handlePlayRecording}
+            onSeek={handleSeekPlayback}
             onStop={stopAll}
             onDownload={handleDownloadRecording}
+            onQuickShare={handleQuickShareRecording}
             onOpenExportModal={(rec, presetId) => {
               cancelAllPlayback();
               setExportModalState({ open: true, recording: rec, presetId });

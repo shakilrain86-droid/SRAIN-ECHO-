@@ -1,10 +1,21 @@
 import type { AppLanguage } from '../types';
 
 export const APP_VERSION = '2.6.0';
+export const SPLASH_SEEN_VERSION_KEY = 'srain_echo_splash_seen_version';
 export const SPLASH_AUTO_CLOSE_MS = 60_000;
 export const SPLASH_SLIDE_INTERVAL_MS = 4_000;
 export const INSTALL_PROMPT_DELAY_MS = 2_000;
 export const INSTALL_AUTO_HIDE_MS = 60_000;
+
+export function shouldShowSplashOnBoot(params: {
+  seenVersion: string | null | undefined;
+  currentVersion?: string;
+  skipParam?: boolean;
+}): boolean {
+  if (params.skipParam) return false;
+  const targetVersion = params.currentVersion ?? APP_VERSION;
+  return params.seenVersion !== targetVersion;
+}
 
 export type DevicePlatform = 'ios' | 'android' | 'windows' | 'desktop';
 

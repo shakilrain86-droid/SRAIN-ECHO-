@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   Cloud,
   Download,
+  FolderHeart,
   Lock,
   MessageSquareText,
   MoreVertical,
@@ -423,10 +424,46 @@ export const Header: React.FC<HeaderProps> = ({
                     type="button"
                     role="menuitem"
                     onClick={() => handleSelectNav('recordings')}
-                    className="w-full px-4 py-3 text-start text-sm font-medium text-[#f4f5f7] hover:bg-white/[0.07] flex items-center justify-between gap-2"
+                    className="w-full px-3.5 py-2.5 my-0.5 text-start text-sm font-bold text-[#f4f5f7] hover:bg-white/[0.12] flex items-center justify-between gap-2 transition-colors border-y"
+                    style={{
+                      backgroundColor: recordingCount > 0 ? `${accent}1a` : 'rgba(255,255,255,0.04)',
+                      borderColor: recordingCount > 0 ? `${accent}44` : 'rgba(255,255,255,0.08)',
+                    }}
                   >
-                    <span>{t.menuRecordings}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-white/[0.12] text-xs font-mono-tabular text-[#f4f5f7]">
+                    <span className="inline-flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 shadow-sm"
+                        style={{
+                          backgroundColor: recordingCount > 0 ? `${accent}2e` : 'rgba(255,255,255,0.08)',
+                          color: accent,
+                        }}
+                      >
+                        <FolderHeart className="w-4 h-4 stroke-[2.2]" />
+                      </span>
+                      <span className="min-w-0 leading-tight">
+                        <span className="block truncate text-[13px] font-extrabold text-[#f4f5f7]">
+                          {t.menuRecordings}
+                        </span>
+                        <span
+                          className="block text-[10px] font-bold tracking-wide"
+                          style={{ color: accent }}
+                        >
+                          {t.savedTag}
+                          {recordingCount > 0 ? ` · ${recordingCount}` : ''}
+                        </span>
+                      </span>
+                    </span>
+                    <span
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-extrabold font-mono-tabular shrink-0 shadow-sm"
+                      style={
+                        recordingCount > 0
+                          ? { backgroundColor: accent, color: '#08121a' }
+                          : { backgroundColor: 'rgba(255,255,255,0.12)', color: '#f4f5f7' }
+                      }
+                    >
+                      {recordingCount > 0 && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#08121a]/70 animate-pulse" aria-hidden="true" />
+                      )}
                       {recordingCount}
                     </span>
                   </button>

@@ -28,6 +28,17 @@ import {
   binFrequencySpectrum,
   computeChannelMeter,
 } from './visualizerMath';
+import {
+  buildDecodedCacheKey,
+  buildExportCacheKey,
+  buildRenderCacheKey,
+  getCachedDecodedBuffer,
+  getCachedExportEntry,
+  getCachedRenderedBuffer,
+  putCachedExportEntry,
+  setCachedDecodedBuffer,
+  setCachedRenderedBuffer,
+} from './renderCache';
 
 interface StereoAnalyserTap {
   readFrame: () => LiveVisualizerFrame;
@@ -106,6 +117,11 @@ function createStereoAnalyserTap(
 let sharedAudioCtx: AudioContext | null = null;
 let activeSource: AudioBufferSourceNode | null = null;
 let activePlaybackTap: StereoAnalyserTap | null = null;
+let activeBuffer: AudioBuffer | null = null;
+let activeStartOffsetSec = 0;
+let activeStartCtxTime = 0;
+let activeOnEnded: (() => void) | undefined;
+let playbackGeneration = 0;
 
 export function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -127,13 +143,23 @@ export function getActivePlaybackVisualizerFrame(): LiveVisualizerFrame | null {
   return activePlaybackTap.readFrame();
 }
 
-export function stopActiveAudio(): void {
+export function getActivePlaybackProgress(): { currentTime: number; duration: number } | null {
+  if (!activeBuffer || !activeSource || !sharedAudioCtx) return null;
+  const duration = Math.max(0, activeBuffer.duration);
+  const elapsed = Math.max(0, sharedAudioCtx.currentTime - activeStartCtxTime);
+  const currentTime = Math.min(duration, Math.max(0, activeStartOffsetSec + elapsed));
+  return { currentTime, duration };
+}
+
+function stopCurrentSourceOnly(): void {
+  playbackGeneration += 1;
   if (activePlaybackTap) {
     activePlaybackTap.disconnect();
     activePlaybackTap = null;
   }
   if (activeSource) {
     try {
+      activeSource.onended = null;
       activeSource.stop();
       activeSource.disconnect();
     } catch {
@@ -143,20 +169,36 @@ export function stopActiveAudio(): void {
   }
 }
 
-export function playAudioBufferLive(
+export function stopActiveAudio(): void {
+  stopCurrentSourceOnly();
+  activeBuffer = null;
+  activeStartOffsetSec = 0;
+  activeStartCtxTime = 0;
+  activeOnEnded = undefined;
+}
+
+function startBufferFromOffset(
+  ctx: AudioContext,
   buffer: AudioBuffer,
+  offsetSec: number,
   onEnded?: () => void,
 ): boolean {
-  const ctx = getAudioContext();
-  if (!ctx) return false;
-  stopActiveAudio();
+  stopCurrentSourceOnly();
+  const duration = Math.max(0, buffer.duration);
+  const safeOffset = Math.max(0, Math.min(Math.max(0, duration - 0.05), offsetSec));
+  const gen = playbackGeneration;
   const src = ctx.createBufferSource();
   src.buffer = buffer;
   src.connect(ctx.destination);
   const tap = createStereoAnalyserTap(ctx, src, 'playing');
   activeSource = src;
   activePlaybackTap = tap;
+  activeBuffer = buffer;
+  activeStartOffsetSec = safeOffset;
+  activeStartCtxTime = ctx.currentTime;
+  activeOnEnded = onEnded;
   src.onended = () => {
+    if (playbackGeneration !== gen) return;
     if (activeSource === src) {
       activeSource = null;
     }
@@ -164,10 +206,32 @@ export function playAudioBufferLive(
       tap.disconnect();
       activePlaybackTap = null;
     }
-    onEnded?.();
+    activeBuffer = null;
+    activeStartOffsetSec = 0;
+    activeStartCtxTime = 0;
+    const cb = activeOnEnded;
+    activeOnEnded = undefined;
+    cb?.();
   };
-  src.start();
+  src.start(0, safeOffset);
   return true;
+}
+
+export function playAudioBufferLive(
+  buffer: AudioBuffer,
+  onEnded?: () => void,
+  startOffsetSec = 0,
+): boolean {
+  const ctx = getAudioContext();
+  if (!ctx) return false;
+  return startBufferFromOffset(ctx, buffer, startOffsetSec, onEnded);
+}
+
+export function seekActivePlayback(offsetSec: number): boolean {
+  if (!activeBuffer || !activeSource) return false;
+  const ctx = getAudioContext();
+  if (!ctx) return false;
+  return startBufferFromOffset(ctx, activeBuffer, offsetSec, activeOnEnded);
 }
 
 function createSilentDecodeContext(): BaseAudioContext | null {
@@ -686,6 +750,55 @@ function encodeAudioBufferToWavBlob(buffer: AudioBuffer): Blob {
   return new Blob([wavBuf], { type: 'audio/wav' });
 }
 
+export async function getOrRenderLiveBuffer(
+  rec: RecordingItem,
+  preset: PresetItem,
+  settings: AppSettings,
+  perms: UserPermissions,
+  mode: ExportMode,
+): Promise<{ buffer: AudioBuffer; fromCache: boolean; renderKey: string }> {
+  const effectiveMode: ExportMode =
+    mode === 'original' || preset.id === 'original' ? 'original' : 'effect';
+  const renderKey = buildRenderCacheKey(rec, preset.id, effectiveMode, settings, perms);
+
+  const memRendered = getCachedRenderedBuffer(renderKey);
+  if (memRendered) {
+    return { buffer: memRendered, fromCache: true, renderKey };
+  }
+
+  // If user already downloaded/prepared this track+preset once (even before reloading), reuse it
+  for (const fmt of ['wav', 'mp3'] as const) {
+    const cachedExport = await getCachedExportEntry(buildExportCacheKey(renderKey, fmt));
+    if (cachedExport) {
+      try {
+        const buf = await cachedExport.blob.arrayBuffer();
+        const decodedReady = await decodeArrayBufferToAudioBuffer(buf, cachedExport.mimeType, false);
+        setCachedRenderedBuffer(renderKey, decodedReady);
+        return { buffer: decodedReady, fromCache: true, renderKey };
+      } catch {
+        // Fall through to fresh render if cached blob cannot decode
+      }
+    }
+  }
+
+  const decodedKey = buildDecodedCacheKey(rec);
+  let sourceBuffer = getCachedDecodedBuffer(decodedKey);
+  if (!sourceBuffer) {
+    sourceBuffer = await decodeArrayBufferToAudioBuffer(rec.arrayBuffer, rec.mimeType, false);
+    setCachedDecodedBuffer(decodedKey, sourceBuffer);
+  }
+
+  const renderedBuffer = await renderPresetAudioBuffer(
+    sourceBuffer,
+    preset,
+    settings,
+    perms,
+    effectiveMode,
+  );
+  setCachedRenderedBuffer(renderKey, renderedBuffer);
+  return { buffer: renderedBuffer, fromCache: false, renderKey };
+}
+
 export async function renderExportResult(
   rec: RecordingItem,
   preset: PresetItem,
@@ -694,16 +807,45 @@ export async function renderExportResult(
   format: ExportFormat,
   mode: ExportMode,
 ): Promise<RenderedExportResult> {
-  const sourceBuffer = await decodeArrayBufferToAudioBuffer(rec.arrayBuffer, rec.mimeType, true);
   const effectiveMode: ExportMode =
     mode === 'original' || preset.id === 'original' ? 'original' : 'effect';
-  const renderedBuffer = await renderPresetAudioBuffer(
-    sourceBuffer,
-    preset,
-    settings,
-    perms,
-    effectiveMode,
-  );
+  const renderKey = buildRenderCacheKey(rec, preset.id, effectiveMode, settings, perms);
+  const exportKey = buildExportCacheKey(renderKey, format);
+
+  // Instant reuse if already prepared/downloaded once on this device
+  const cached = await getCachedExportEntry(exportKey);
+  if (cached) {
+    return {
+      blob: cached.blob,
+      url: URL.createObjectURL(cached.blob),
+      filename: cached.filename,
+      mimeType: cached.mimeType,
+      sizeBytes: cached.sizeBytes,
+      durationSec: cached.durationSec,
+      format: cached.format,
+      mode: cached.mode,
+      presetId: cached.presetId,
+      presetName: cached.presetName,
+    };
+  }
+
+  let renderedBuffer = getCachedRenderedBuffer(renderKey);
+  if (!renderedBuffer) {
+    const decodedKey = buildDecodedCacheKey(rec);
+    let sourceBuffer = getCachedDecodedBuffer(decodedKey);
+    if (!sourceBuffer) {
+      sourceBuffer = await decodeArrayBufferToAudioBuffer(rec.arrayBuffer, rec.mimeType, true);
+      setCachedDecodedBuffer(decodedKey, sourceBuffer);
+    }
+    renderedBuffer = await renderPresetAudioBuffer(
+      sourceBuffer,
+      preset,
+      settings,
+      perms,
+      effectiveMode,
+    );
+    setCachedRenderedBuffer(renderKey, renderedBuffer);
+  }
 
   const blob =
     format === 'mp3'
@@ -715,11 +857,9 @@ export async function renderExportResult(
   }
 
   const filename = buildExportFilename(rec.name, preset.id, format, effectiveMode);
-  const url = URL.createObjectURL(blob);
-
-  return {
+  const result: RenderedExportResult = {
     blob,
-    url,
+    url: URL.createObjectURL(blob),
     filename,
     mimeType: format === 'mp3' ? 'audio/mpeg' : 'audio/wav',
     sizeBytes: blob.size,
@@ -729,6 +869,10 @@ export async function renderExportResult(
     presetId: effectiveMode === 'original' ? 'original' : preset.id,
     presetName: effectiveMode === 'original' ? 'Original (Default Clean)' : preset.name,
   };
+
+  // Persist once in IndexedDB so future play, download & share are instant
+  void putCachedExportEntry(exportKey, rec.id, result);
+  return result;
 }
 
 export function triggerSafeDownload(blob: Blob, filename: string): string {
