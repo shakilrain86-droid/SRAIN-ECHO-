@@ -116,6 +116,10 @@ import { SplashIntro } from './components/SplashIntro';
 import {
   type MicIssueReason,
   classifyMicError,
+  formatMicDiagnostic,
+  isInAppBrowser,
+  isRunningInIframe,
+  queryMicPermissionState,
 } from './utils/micPermission';
 import {
   InstallGuideModal,
@@ -172,6 +176,9 @@ export default function App() {
   const [micError, setMicError] = useState('');
   const [micModalOpen, setMicModalOpen] = useState(false);
   const [micIssueReason, setMicIssueReason] = useState<MicIssueReason>('denied');
+  const [micDiagnostic, setMicDiagnostic] = useState('');
+  const [micRetryCount, setMicRetryCount] = useState(0);
+  const [micLastRetryId, setMicLastRetryId] = useState(0);
   const [isRetryingMic, setIsRetryingMic] = useState(false);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
@@ -695,7 +702,7 @@ export default function App() {
     }
   }, [activePreset.id, cancelAllPlayback, t.noAudioStatus, t.savedStatus, t.stoppedStatus]);
 
-  const handleStartRecord = useCallback(async () => {
+  const handleStartRecord = useCallback(async (fromModal = false) => {
     if (isRecording) return;
     cancelAllPlayback();
     setMicError('');
@@ -706,6 +713,8 @@ export default function App() {
         monitorMic: settings.monitorMic,
       });
       setMicModalOpen(false);
+      setMicRetryCount(0);
+      setMicDiagnostic('');
       recorderRef.current = session;
       accumulatedMsRef.current = 0;
       segmentStartMsRef.current = Date.now();
@@ -742,14 +751,25 @@ export default function App() {
         }
       }, 10_000);
     } catch (err) {
+      const permState = await queryMicPermissionState();
       const info = classifyMicError(err, {
         isSecureContext: typeof window !== 'undefined' ? window.isSecureContext : true,
         hasMediaDevices:
           typeof navigator !== 'undefined' &&
           Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+        permissionState: permState,
+        inAppBrowser: isInAppBrowser(),
+        inIframe: isRunningInIframe(),
       });
       setMicError('');
       setMicIssueReason(info.reason);
+      setMicDiagnostic(formatMicDiagnostic(info, permState));
+      if (fromModal) {
+        setMicRetryCount((prev) => prev + 1);
+        setMicLastRetryId(Date.now());
+      } else {
+        setMicRetryCount(0);
+      }
       setMicModalOpen(true);
       setStatusMessage(t.readyStatus);
     } finally {
@@ -2476,11 +2496,22 @@ export default function App() {
         reason={micIssueReason}
         language={settings.language}
         accent={branding.accent}
+        diagnostic={micDiagnostic}
+        retryCount={micRetryCount}
+        lastRetryId={micLastRetryId}
         isRetrying={isRetryingMic}
-        onAllowAndRecord={() => void handleStartRecord()}
+        canImportAudio={uploadEnabled}
+        onAllowAndRecord={() => void handleStartRecord(true)}
+        onReloadApp={() => window.location.reload()}
+        onCopyLink={() => handleCopy(window.location.href, 'App link copied — open in Chrome')}
+        onImportAudioFallback={() => {
+          cancelAllPlayback();
+          importInputRef.current?.click();
+        }}
         onClose={() => {
           setMicModalOpen(false);
           setMicError('');
+          setMicRetryCount(0);
         }}
       />
 

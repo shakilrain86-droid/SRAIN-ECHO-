@@ -949,6 +949,13 @@ export async function startDualRecorderSession(options: {
     throw new Error('Microphone access is unavailable in this browser.');
   }
 
+  // Unlock/warm AudioContext synchronously inside the user gesture BEFORE awaiting
+  // getUserMedia so iOS Safari and Android Chrome never drop the gesture token.
+  const ctx = getAudioContext();
+  if (!ctx) {
+    throw new Error('Web Audio API unavailable.');
+  }
+
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({
@@ -965,10 +972,19 @@ export async function startDualRecorderSession(options: {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   }
 
-  const ctx = getAudioContext();
-  if (!ctx) {
+  if (stream.getAudioTracks().length === 0) {
     stream.getTracks().forEach((t) => t.stop());
-    throw new Error('Web Audio API unavailable.');
+    const noMicErr = new Error('No microphone detected.');
+    noMicErr.name = 'NotFoundError';
+    throw noMicErr;
+  }
+
+  if (ctx.state === 'suspended') {
+    try {
+      await ctx.resume();
+    } catch {
+      // Proceed even if resume promise rejects on restricted WebViews
+    }
   }
 
   const source = ctx.createMediaStreamSource(stream);
