@@ -17,7 +17,7 @@ interface AuthModalProps {
   unlockedCount: number;
   totalPresetCount: number;
   users: UserRecord[];
-  lastGmail: string;
+  lastGmail?: string;
   accent: string;
   language: AppLanguage;
   onClose: () => void;
@@ -49,7 +49,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   unlockedCount,
   totalPresetCount,
   users,
-  lastGmail,
   accent,
   language,
   onClose,
@@ -72,7 +71,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [tab, setTab] = useState<'login' | 'register' | 'otp'>('login');
   const [loginIdent, setLoginIdent] = useState('');
   const [loginPass, setLoginPass] = useState('');
-  const [quickGmail, setQuickGmail] = useState(lastGmail || '');
+  const [quickGmail, setQuickGmail] = useState('');
 
   const [regName, setRegName] = useState('');
   const [regGmail, setRegGmail] = useState('');
@@ -85,17 +84,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [otpNewPass, setOtpNewPass] = useState('');
   const [pendingOtp, setPendingOtp] = useState<{ gmail: string; code: string } | null>(null);
 
+  // Never pre-fill or retain another person's email/credentials in the Sign In modal.
   useEffect(() => {
-    setQuickGmail(lastGmail || '');
-  }, [lastGmail]);
-
-  useEffect(() => {
+    setLoginIdent('');
     setLoginPass('');
+    setQuickGmail('');
+    setRegName('');
+    setRegGmail('');
+    setRegMobile('');
+    setRegUser('');
     setRegPass('');
+    setOtpIdent('');
     setOtpCodeInput('');
     setOtpNewPass('');
     setPendingOtp(null);
-  }, [sessionUser?.gmail]);
+  }, [open, sessionUser?.gmail]);
 
   if (!open) return null;
 
@@ -110,9 +113,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   });
   const otpRemaining = Math.max(0, 2 - (matchedOtpUser?.otpResets || 0));
 
-  const rememberedGmails = users.filter((u) => (u.gmail || '').includes('@')).slice(0, 4);
-  const autoGmail = lastGmail || rememberedGmails[0]?.gmail || '';
-
   return (
     <div
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
@@ -126,7 +126,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             {t.accountTitle}
           </h2>
           <div className="flex items-center gap-1.5 shrink-0">
-            {onOpenAdmin && (
+            {isAdmin && onOpenAdmin && (
               <button
                 type="button"
                 onClick={() => {
@@ -134,7 +134,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   onOpenAdmin();
                 }}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/45 text-[11px] font-extrabold text-[#facc15] transition-colors"
-                aria-label="Open Admin Login"
+                aria-label="Open Admin Control Panel"
               >
                 <Shield className="w-3.5 h-3.5 shrink-0" />
                 <span>Admin</span>
@@ -292,47 +292,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </button>
             )}
 
-            {autoGmail && (
-              <button
-                type="button"
-                dir="ltr"
-                onClick={() => onConnectGmail(autoGmail, '', 'gmail')}
-                className="w-full min-h-[46px] rounded-2xl bg-white hover:bg-neutral-100 text-[#111315] text-xs sm:text-sm font-extrabold px-4 flex items-center justify-center gap-2 transition-colors"
-              >
-                <span className="font-extrabold text-[#4285f4]">G</span>
-                <span className="truncate">{t.autoConnect} {autoGmail}</span>
-              </button>
-            )}
-
-            {rememberedGmails.length > 0 && (
-              <div className="rounded-2xl bg-[#16181a] border border-white/[0.07] p-3.5 space-y-2">
-                <div className="text-[10px] font-bold tracking-[0.08em] uppercase text-[#a1a7b3]">
-                  {t.rememberedGmails}
-                </div>
-                {rememberedGmails.map((u, idx) => (
-                  <button
-                    key={u.gmail}
-                    type="button"
-                    onClick={() => onConnectGmail(u.gmail, u.name, 'gmail')}
-                    className="w-full px-3 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] flex items-center justify-between text-start gap-2"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#f4f5f7] truncate">
-                        {u.name} {idx === 0 && <span className="text-[#facc15]">(LAST)</span>}
-                      </div>
-                      <div className="text-[11px] text-[#a1a7b3] truncate" dir="ltr">{u.gmail}</div>
-                    </div>
-                    <span className="text-xs font-bold shrink-0" style={{ color: accent }}>
-                      {t.connectBtn}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-
             <div className="space-y-2.5">
               <input
                 type="text"
+                autoComplete="off"
                 value={loginIdent}
                 onChange={(e) => setLoginIdent(e.target.value)}
                 placeholder={t.placeholderGmailOrUser}
@@ -340,6 +303,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               />
               <input
                 type="password"
+                autoComplete="current-password"
                 value={loginPass}
                 onChange={(e) => setLoginPass(e.target.value)}
                 placeholder={t.placeholderPassword}
@@ -365,6 +329,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <input
                 type="email"
                 dir="ltr"
+                autoComplete="off"
                 value={quickGmail}
                 onChange={(e) => setQuickGmail(e.target.value)}
                 placeholder={t.placeholderGmail}
@@ -521,8 +486,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
         )}
 
-        {/* Section 2: Dedicated Admin Control Panel Login with Admin Logo */}
-        {onOpenAdmin && (
+        {/* Dedicated Admin shortcut appears only while owner is already unlocked */}
+        {isAdmin && onOpenAdmin && (
           <div className="pt-3 border-t border-white/[0.1] space-y-2">
             <div className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#facc15]/90 px-1">
               Owner / Admin Access
@@ -541,12 +506,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </span>
                 <div className="min-w-0">
                   <div className="text-sm font-extrabold text-[#facc15] leading-tight">
-                    {isAdmin ? 'Admin Control Panel' : 'Admin Login'}
+                    Admin Control Panel
                   </div>
                   <div className="text-[11px] text-amber-100/75 truncate mt-0.5">
-                    {isAdmin
-                      ? 'Owner Active · Tap to open panel'
-                      : 'Manage users, plans, backups & settings'}
+                    Owner Active · Tap to open panel
                   </div>
                 </div>
               </div>

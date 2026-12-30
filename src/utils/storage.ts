@@ -158,20 +158,7 @@ export function loadBranding(): BrandingConfig {
 }
 
 export function loadUsers(): UserRecord[] {
-  return loadJson<UserRecord[]>(STORAGE_KEYS.users, [
-    {
-      name: 'Shakil Rain',
-      gmail: 'shakilrain85@gmail.com',
-      username: 'shakil',
-      provider: 'gmail',
-      plan: 'lifetime',
-      echoAllowed: true,
-      mp3Allowed: true,
-      voiceChangersAllowed: true,
-      otpResets: 0,
-      createdAt: Date.now(),
-    },
-  ]);
+  return loadJson<UserRecord[]>(STORAGE_KEYS.users, []);
 }
 
 export function loadGrants(): Record<string, GrantRecord> {

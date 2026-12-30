@@ -206,20 +206,6 @@ export const StudioView: React.FC<StudioViewProps> = ({
           getAudioFrame={getAudioFrame}
         />
 
-        {/* Mic Error Banner (only when hardware mic fails) */}
-        {micError && (
-          <div className="mt-3 w-full max-w-sm rounded-2xl bg-red-950/80 border border-red-500/40 px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-red-100">
-            <span className="truncate">{micError}</span>
-            <button
-              type="button"
-              onClick={onStartRecord}
-              className="px-3 py-1 rounded-lg bg-red-500 hover:bg-red-400 text-white font-semibold shrink-0"
-            >
-              {t.retry}
-            </button>
-          </div>
-        )}
-
         {/* Classic 3-Button Row: STOP | STAR | REPLAY */}
         <div className="mt-4 min-[380px]:mt-5 sm:mt-8 grid grid-cols-3 gap-3 min-[380px]:gap-3.5 sm:gap-7 w-full max-w-[330px] min-[380px]:max-w-[344px] sm:max-w-[404px] place-items-center">
           <button

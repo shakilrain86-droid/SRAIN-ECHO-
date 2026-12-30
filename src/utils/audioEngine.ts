@@ -39,6 +39,7 @@ import {
   setCachedDecodedBuffer,
   setCachedRenderedBuffer,
 } from './renderCache';
+import { shouldRetrySimpleAudioConstraints } from './micPermission';
 
 interface StereoAnalyserTap {
   readFrame: () => LiveVisualizerFrame;
@@ -957,7 +958,10 @@ export async function startDualRecorderSession(options: {
         autoGainControl: true,
       },
     });
-  } catch {
+  } catch (err) {
+    if (!shouldRetrySimpleAudioConstraints(err)) {
+      throw err;
+    }
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   }
 

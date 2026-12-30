@@ -111,7 +111,12 @@ import { PresetPickerModal } from './components/PresetPickerModal';
 import { AuthModal } from './components/AuthModal';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import { FeedbackChatModal } from './components/FeedbackChatModal';
+import { MicPermissionModal } from './components/MicPermissionModal';
 import { SplashIntro } from './components/SplashIntro';
+import {
+  type MicIssueReason,
+  classifyMicError,
+} from './utils/micPermission';
 import {
   InstallGuideModal,
   OfflineBadge,
@@ -165,6 +170,9 @@ export default function App() {
   const [isPaused, setIsPaused] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [micError, setMicError] = useState('');
+  const [micModalOpen, setMicModalOpen] = useState(false);
+  const [micIssueReason, setMicIssueReason] = useState<MicIssueReason>('denied');
+  const [isRetryingMic, setIsRetryingMic] = useState(false);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
   const [cacheVersion, setCacheVersion] = useState(0);
@@ -691,11 +699,13 @@ export default function App() {
     if (isRecording) return;
     cancelAllPlayback();
     setMicError('');
+    setIsRetryingMic(true);
     try {
       const session = await startDualRecorderSession({
         noiseSuppression: settings.noiseSuppression,
         monitorMic: settings.monitorMic,
       });
+      setMicModalOpen(false);
       recorderRef.current = session;
       accumulatedMsRef.current = 0;
       segmentStartMsRef.current = Date.now();
@@ -732,15 +742,50 @@ export default function App() {
         }
       }, 10_000);
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Microphone access denied. Allow mic permission and try again.';
-      setMicError(msg);
-      setStatusMessage(t.micUnavailableStatus);
-      notify(msg, 'err');
+      const info = classifyMicError(err, {
+        isSecureContext: typeof window !== 'undefined' ? window.isSecureContext : true,
+        hasMediaDevices:
+          typeof navigator !== 'undefined' &&
+          Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+      });
+      setMicError('');
+      setMicIssueReason(info.reason);
+      setMicModalOpen(true);
+      setStatusMessage(t.readyStatus);
+    } finally {
+      setIsRetryingMic(false);
     }
-  }, [activePreset.id, cancelAllPlayback, isRecording, notify, settings.monitorMic, settings.noiseSuppression, t.micUnavailableStatus, t.recordingStatus]);
+  }, [activePreset.id, cancelAllPlayback, isRecording, settings.monitorMic, settings.noiseSuppression, t.readyStatus, t.recordingStatus]);
+
+  // Keep mic permission popup in sync if the user grants permission in browser/OS settings.
+  useEffect(() => {
+    if (!micModalOpen) return;
+    let active = true;
+    let permStatus: PermissionStatus | null = null;
+    const onPermChange = () => {
+      if (active && permStatus?.state === 'granted') {
+        setMicModalOpen(false);
+        setMicError('');
+      }
+    };
+    if (typeof navigator === 'undefined' || !navigator.permissions?.query) return;
+    navigator.permissions
+      .query({ name: 'microphone' as PermissionName })
+      .then((status) => {
+        if (!active) return;
+        permStatus = status;
+        if (status.state === 'granted') {
+          setMicModalOpen(false);
+          setMicError('');
+        }
+        status.addEventListener?.('change', onPermChange);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      permStatus?.removeEventListener?.('change', onPermChange);
+    };
+  }, [micModalOpen]);
 
   const handleTogglePauseRecord = useCallback(() => {
     const session = recorderRef.current;
@@ -1208,6 +1253,8 @@ export default function App() {
     setFirebaseUser(null);
     setWorkspaceToken(null);
     setSessionUser(null);
+    setLastGmailState('');
+    setLastGmail('');
     setIsAdmin(false);
     setAdminPopoverOpen(false);
     saveJson(STORAGE_KEYS.session, null);
@@ -2421,6 +2468,20 @@ export default function App() {
         onTriggerInstall={handleTriggerDirectInstall}
         onNotify={notify}
         onClose={() => setInstallGuideOpen(false)}
+      />
+
+      {/* Friendly 6-Language Microphone Permission Popup */}
+      <MicPermissionModal
+        open={micModalOpen}
+        reason={micIssueReason}
+        language={settings.language}
+        accent={branding.accent}
+        isRetrying={isRetryingMic}
+        onAllowAndRecord={() => void handleStartRecord()}
+        onClose={() => {
+          setMicModalOpen(false);
+          setMicError('');
+        }}
       />
 
       {/* Full-Screen Animated Welcome Splash (60s auto-close, NO visible countdown timer) */}
