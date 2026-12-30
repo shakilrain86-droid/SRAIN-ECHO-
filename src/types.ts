@@ -126,6 +126,7 @@ export interface RecordingItem {
   presetId?: string;
   isDemo?: boolean;
   waveform?: number[];
+  ownerKey?: string;
 }
 
 export interface RenderedExportResult {
@@ -156,6 +157,7 @@ export interface FeedbackMessage {
   adminRepliedAt?: number;
   resolved: boolean;
   createdAt: number;
+  ownerKey?: string;
 }
 
 export interface BackupSnapshotMeta {

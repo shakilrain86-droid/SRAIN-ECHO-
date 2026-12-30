@@ -148,6 +148,20 @@ export const CloudWorkspaceModal: React.FC<CloudWorkspaceModalProps> = ({
   );
 
   useEffect(() => {
+    setDriveFiles([]);
+    setDriveError('');
+    setDriveSearch('');
+    setDriveBusyId(null);
+    setConfirmDeleteFile(null);
+    setMessages([]);
+    setGmailError('');
+    setGmailSearch('');
+    setMailTo('');
+    setMailBody('');
+    setConfirmSendOpen(false);
+  }, [firebaseUser?.uid, accessToken]);
+
+  useEffect(() => {
     if (!open || !accessToken) return;
     if (tab === 'drive') {
       void loadDrive(driveSearch);
@@ -320,7 +334,13 @@ export const CloudWorkspaceModal: React.FC<CloudWorkspaceModalProps> = ({
                 <GoogleSignInButton
                   onClick={() => void onGoogleSignIn()}
                   disabled={isSigningIn}
-                  label={isSigningIn ? 'Connecting...' : 'Sign in with Google'}
+                  label={
+                    isSigningIn
+                      ? 'Connecting...'
+                      : firebaseUser
+                        ? 'Connect Drive & Gmail'
+                        : 'Sign in with Google'
+                  }
                 />
               </div>
             </div>

@@ -63,6 +63,7 @@ interface RecordingsViewProps {
   playingKey: string | null;
   downloadingKey: string | null;
   cacheVersion?: number;
+  ownerKey?: string;
   cloudConnected?: boolean;
   defaultShareEmail?: string;
   onPlay: (
@@ -108,6 +109,7 @@ export const RecordingsView: React.FC<RecordingsViewProps> = ({
   playingKey,
   downloadingKey,
   cacheVersion = 0,
+  ownerKey = 'guest',
   cloudConnected = false,
   defaultShareEmail = '',
   onPlay,
@@ -145,19 +147,27 @@ export const RecordingsView: React.FC<RecordingsViewProps> = ({
 
   useEffect(() => {
     let active = true;
-    void listCachedExportKeys().then((keys) => {
+    void listCachedExportKeys(ownerKey).then((keys) => {
       if (active) setCachedExportKeys(new Set(keys));
     });
     return () => {
       active = false;
     };
-  }, [recordings.length, cacheVersion]);
+  }, [recordings.length, cacheVersion, ownerKey]);
 
   useEffect(() => {
-    if (defaultShareEmail && !gmailRecipient) {
-      setGmailRecipient(defaultShareEmail);
-    }
-  }, [defaultShareEmail, gmailRecipient]);
+    setSelectedPresets({});
+    setLastDoneKey(null);
+    setPendingSeekByRec({});
+    setSearchQuery('');
+    setConfirmDeleteId(null);
+    setQuickShareRec(null);
+    setGmailInputOpen(false);
+    setExpandedId(null);
+    hasAutoExpandedRef.current = false;
+    prevFirstIdRef.current = null;
+    setGmailRecipient(defaultShareEmail || '');
+  }, [ownerKey, defaultShareEmail]);
 
   useEffect(() => {
     if (!playingKey) {
@@ -349,8 +359,8 @@ export const RecordingsView: React.FC<RecordingsViewProps> = ({
     const activeBarCount = barList.length;
     const playedBarIdx = progressRatio * activeBarCount;
 
-    const origRenderKey = buildRenderCacheKey(rec, 'original', 'original', settings, perms);
-    const fxRenderKey = buildRenderCacheKey(rec, effectPreset.id, 'effect', settings, perms);
+    const origRenderKey = buildRenderCacheKey(rec, 'original', 'original', settings, perms, ownerKey);
+    const fxRenderKey = buildRenderCacheKey(rec, effectPreset.id, 'effect', settings, perms, ownerKey);
     const isOrigExportReady =
       cachedExportKeys.has(buildExportCacheKey(origRenderKey, downloadFormat)) ||
       cachedExportKeys.has(buildExportCacheKey(origRenderKey, downloadFormat === 'mp3' ? 'wav' : 'mp3'));

@@ -128,11 +128,18 @@ export async function testFirestoreConnection(): Promise<void> {
 
 void testFirestoreConnection();
 
-const googleProvider = new GoogleAuthProvider();
+// Basic Firebase Google Sign-In (email, name, photo ONLY — no restricted Drive/Gmail scopes).
+// This avoids triggering Google's sensitive-scope verification wall for everyday users.
+const basicGoogleProvider = new GoogleAuthProvider();
+basicGoogleProvider.setCustomParameters({ prompt: 'select_account' });
+
+// Extended Google Workspace provider used ONLY when a user explicitly clicks
+// "Connect Google Drive & Gmail" inside the Cloud Hub.
+const workspaceGoogleProvider = new GoogleAuthProvider();
 for (const scope of WORKSPACE_SCOPES) {
-  googleProvider.addScope(scope);
+  workspaceGoogleProvider.addScope(scope);
 }
-googleProvider.setCustomParameters({ prompt: 'select_account' });
+workspaceGoogleProvider.setCustomParameters({ prompt: 'select_account' });
 
 let isSigningIn = false;
 // In-memory access token cache (never stored in localStorage/sessionStorage).
@@ -160,7 +167,22 @@ export async function signInWithGooglePopup(): Promise<{
 }> {
   isSigningIn = true;
   try {
-    const result = await signInWithPopup(auth, googleProvider);
+    const result = await signInWithPopup(auth, basicGoogleProvider);
+    // Do not treat basic login token as a Drive/Gmail Workspace token.
+    cachedAccessToken = null;
+    return { user: result.user, accessToken: null };
+  } finally {
+    isSigningIn = false;
+  }
+}
+
+export async function connectWorkspaceWithGooglePopup(): Promise<{
+  user: User;
+  accessToken: string | null;
+}> {
+  isSigningIn = true;
+  try {
+    const result = await signInWithPopup(auth, workspaceGoogleProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     cachedAccessToken = credential?.accessToken ?? null;
     return { user: result.user, accessToken: cachedAccessToken };

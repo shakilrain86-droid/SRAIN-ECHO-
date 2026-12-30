@@ -871,7 +871,7 @@ export async function renderExportResult(
   };
 
   // Persist once in IndexedDB so future play, download & share are instant
-  void putCachedExportEntry(exportKey, rec.id, result);
+  void putCachedExportEntry(exportKey, rec.id, result, rec.ownerKey);
   return result;
 }
 

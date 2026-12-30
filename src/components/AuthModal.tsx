@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Camera, ChevronRight, Cloud, LogOut, Shield, Trash2, X } from 'lucide-react';
 import type {
   AppLanguage,
@@ -84,6 +84,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [otpCodeInput, setOtpCodeInput] = useState('');
   const [otpNewPass, setOtpNewPass] = useState('');
   const [pendingOtp, setPendingOtp] = useState<{ gmail: string; code: string } | null>(null);
+
+  useEffect(() => {
+    setQuickGmail(lastGmail || '');
+  }, [lastGmail]);
+
+  useEffect(() => {
+    setLoginPass('');
+    setRegPass('');
+    setOtpCodeInput('');
+    setOtpNewPass('');
+    setPendingOtp(null);
+  }, [sessionUser?.gmail]);
 
   if (!open) return null;
 

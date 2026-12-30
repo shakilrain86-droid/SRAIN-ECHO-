@@ -66,6 +66,11 @@ export const FeedbackChatModal: React.FC<FeedbackChatModalProps> = ({
   const [text, setText] = useState('');
 
   useEffect(() => {
+    setSenderName(sessionUser?.name || '');
+    setText('');
+  }, [sessionUser?.gmail, sessionUser?.name]);
+
+  useEffect(() => {
     if (!open) return;
     setSenderName((prev) => prev || sessionUser?.name || '');
   }, [open, sessionUser?.name]);

@@ -25,6 +25,7 @@ import type {
 import type { User } from 'firebase/auth';
 import {
   clearWorkspaceAccessToken,
+  connectWorkspaceWithGooglePopup,
   deleteRecordingMetaFromCloud,
   initFirebaseAuth,
   loadBrandingFromCloud,
@@ -72,12 +73,19 @@ import {
   stopActiveAudio,
   triggerSafeDownload,
 } from './utils/audioEngine';
-import { deleteCachedExportsForRecording } from './utils/renderCache';
+import {
+  clearMemoryRenderCaches,
+  deleteCachedExportsForRecording,
+} from './utils/renderCache';
 import { buildTimestampedTakeName, formatDuration, sanitizeFilename } from './utils/audioExport';
 import { getLanguageDir, getTranslations } from './utils/i18n';
 import {
+  GUEST_OWNER_KEY,
   STORAGE_KEYS,
+  buildOwnerKey,
   clearDraftRecording,
+  clearMemoryRecordingsCache,
+  getDemoSeedStorageKey,
   getLastGmail,
   loadAllRecordings,
   loadBranding,
@@ -90,6 +98,7 @@ import {
   removeRecording,
   saveDraftRecording,
   saveJson,
+  saveSettings,
   setLastGmail,
 } from './utils/storage';
 import { Header } from './components/Header';
@@ -130,8 +139,6 @@ import {
   saveFeedbackMessages,
 } from './utils/backupAndFeedback';
 
-const DEMO_SEED_KEY = 'srain_echo_seeded_demo_v1';
-
 interface ToastState {
   message: string;
   tone: 'ok' | 'warn' | 'err';
@@ -139,11 +146,14 @@ interface ToastState {
 
 export default function App() {
   const [screen, setScreen] = useState<AppScreen>('studio');
-  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [sessionUser, setSessionUser] = useState<SessionUser | null>(() => loadSession());
+  const [settings, setSettings] = useState<AppSettings>(() => {
+    const initialSession = loadSession();
+    return loadSettings(buildOwnerKey({ gmail: initialSession?.gmail }));
+  });
   const [branding, setBranding] = useState<BrandingConfig>(() => loadBranding());
   const [users, setUsers] = useState<UserRecord[]>(() => loadUsers());
   const [grants, setGrants] = useState<Record<string, GrantRecord>>(() => loadGrants());
-  const [sessionUser, setSessionUser] = useState<SessionUser | null>(() => loadSession());
   const [lastGmailState, setLastGmailState] = useState<string>(() => getLastGmail());
   const [isAdmin, setIsAdmin] = useState(false);
 
@@ -216,6 +226,20 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const playRequestIdRef = useRef(0);
+  const activeOwnerKeyRef = useRef<string>(GUEST_OWNER_KEY);
+  const hydratedOwnerKeyRef = useRef<string | null>(null);
+  const cloudSettingsHydratedUidRef = useRef<string | null>(null);
+  const ownerLoadSeqRef = useRef(0);
+
+  const activeOwnerKey = useMemo(
+    () =>
+      buildOwnerKey({
+        gmail: sessionUser?.gmail || firebaseUser?.email,
+        firebaseUid: firebaseUser?.uid,
+      }),
+    [sessionUser?.gmail, firebaseUser?.email, firebaseUser?.uid],
+  );
+  activeOwnerKeyRef.current = activeOwnerKey;
 
   const cancelAllPlayback = useCallback(() => {
     playRequestIdRef.current += 1;
@@ -370,52 +394,121 @@ export default function App() {
     };
   }, []);
 
+  // Pull cloud-saved settings once per authenticated Google user so returning users
+  // get their own saved setup while brand-new accounts stay on fresh defaults.
+  useEffect(() => {
+    const uid = firebaseUser?.uid;
+    if (!uid || !firebaseUser.emailVerified) {
+      cloudSettingsHydratedUidRef.current = null;
+      return;
+    }
+    let active = true;
+    loadUserSettingsFromCloud(uid)
+      .then((remote) => {
+        if (!active) return;
+        cloudSettingsHydratedUidRef.current = uid;
+        if (remote) {
+          setSettings((prev) => {
+            const next = { ...prev, ...remote };
+            saveSettings(next, activeOwnerKeyRef.current);
+            return next;
+          });
+        }
+      })
+      .catch(() => {
+        if (active) cloudSettingsHydratedUidRef.current = uid;
+      });
+    return () => {
+      active = false;
+    };
+  }, [firebaseUser?.uid, firebaseUser?.emailVerified]);
+
   // Debounced cloud sync of settings for verified signed-in Google users
   useEffect(() => {
     if (!firebaseUser?.uid || !firebaseUser.emailVerified) return;
+    if (cloudSettingsHydratedUidRef.current !== firebaseUser.uid) return;
+    const targetOwner = activeOwnerKeyRef.current;
     const timer = window.setTimeout(() => {
+      if (activeOwnerKeyRef.current !== targetOwner) return;
       void syncUserSettingsToCloud(firebaseUser.uid, settings).catch(() => {});
     }, 1500);
     return () => window.clearTimeout(timer);
   }, [firebaseUser, settings]);
 
-  // Initial recordings load + one-time deterministic demo seed
+  // Strict per-account data isolation: whenever the active account changes (login,
+  // switch Gmail, sign out to Guest), reset in-memory state/caches and load ONLY that
+  // account's own recordings, draft, and settings.
   useEffect(() => {
+    const isAccountSwitch =
+      hydratedOwnerKeyRef.current !== null && hydratedOwnerKeyRef.current !== activeOwnerKey;
+    hydratedOwnerKeyRef.current = activeOwnerKey;
+    const loadSeq = ++ownerLoadSeqRef.current;
+
+    if (isAccountSwitch) {
+      cancelAllPlayback();
+      clearMemoryRenderCaches();
+      clearMemoryRecordingsCache();
+      setRecordings([]);
+      setCurrentTake(null);
+      setTakeSaved(false);
+      setRecoverableDraft(null);
+      setRenameTarget(null);
+      setRenameValue('');
+      setExportModalState({ open: false, recording: null, presetId: 'basic_echo' });
+      setDownloadingKey(null);
+      setElapsedSec(0);
+      setStatusMessage(null);
+      setSettings(loadSettings(activeOwnerKey));
+      setCacheVersion((v) => v + 1);
+    }
+
     let mounted = true;
-    loadAllRecordings().then(async (items) => {
-      if (!mounted) return;
+    loadAllRecordings(activeOwnerKey).then(async (items) => {
+      if (!mounted || ownerLoadSeqRef.current !== loadSeq) return;
       if (items.length > 0) {
         setRecordings(items);
         return;
       }
+      // Seed one sample clip ONLY on a brand-new Guest install.
+      // Every newly signed-in Gmail account starts 100% fresh and empty.
+      if (activeOwnerKey !== GUEST_OWNER_KEY) {
+        setRecordings([]);
+        return;
+      }
+      const demoKey = getDemoSeedStorageKey(activeOwnerKey);
       let alreadySeeded = false;
       try {
-        alreadySeeded = localStorage.getItem(DEMO_SEED_KEY) === '1';
+        alreadySeeded =
+          localStorage.getItem(demoKey) === '1' ||
+          localStorage.getItem('srain_echo_seeded_demo_v1') === '1';
       } catch {
         alreadySeeded = false;
       }
       if (!alreadySeeded) {
         const demo = await createDemoRecordingItem();
-        await persistRecording(demo);
+        if (!mounted || ownerLoadSeqRef.current !== loadSeq) return;
+        const ownedDemo = await persistRecording(demo, activeOwnerKey);
         try {
-          localStorage.setItem(DEMO_SEED_KEY, '1');
+          localStorage.setItem(demoKey, '1');
         } catch {
           // Ignore
         }
-        if (mounted) {
-          setRecordings([demo]);
+        if (mounted && ownerLoadSeqRef.current === loadSeq) {
+          setRecordings([ownedDemo]);
         }
+      } else {
+        setRecordings([]);
       }
     });
-    loadDraftRecording().then((draft) => {
-      if (mounted && draft) {
+    loadDraftRecording(activeOwnerKey).then((draft) => {
+      if (mounted && ownerLoadSeqRef.current === loadSeq) {
         setRecoverableDraft(draft);
       }
     });
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [activeOwnerKey, cancelAllPlayback]);
 
   // Sync live monitor setting while recording
   useEffect(() => {
@@ -433,15 +526,18 @@ export default function App() {
       if (session) {
         const snap = session.getSnapshot();
         if (snap) {
-          void saveDraftRecording({
-            name: buildTimestampedTakeName(Date.now()),
-            duration: snap.duration,
-            createdAt: Date.now(),
-            mimeType: snap.mimeType,
-            arrayBuffer: snap.arrayBuffer,
-            presetId: settings.selectedPresetId,
-            waveform: snap.waveform,
-          });
+          void saveDraftRecording(
+            {
+              name: buildTimestampedTakeName(Date.now()),
+              duration: snap.duration,
+              createdAt: Date.now(),
+              mimeType: snap.mimeType,
+              arrayBuffer: snap.arrayBuffer,
+              presetId: settings.selectedPresetId,
+              waveform: snap.waveform,
+            },
+            activeOwnerKeyRef.current,
+          );
         }
         return;
       }
@@ -470,7 +566,7 @@ export default function App() {
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
     setSettings((prev) => {
       const next = { ...prev, ...patch };
-      saveJson(STORAGE_KEYS.settings, next);
+      saveSettings(next, activeOwnerKeyRef.current);
       return next;
     });
   }, []);
@@ -480,7 +576,7 @@ export default function App() {
       setSettings((prev) => {
         const patch = buildAutoTunedSettingsForPreset(preset, prev);
         const next = { ...prev, ...patch };
-        saveJson(STORAGE_KEYS.settings, next);
+        saveSettings(next, activeOwnerKeyRef.current);
         return next;
       });
       setStatusMessage(`Ready — ${preset.name}`);
@@ -492,7 +588,7 @@ export default function App() {
   const resetSettings = useCallback(() => {
     setSettings((prev) => {
       const next: AppSettings = { ...DEFAULT_SETTINGS, language: prev.language };
-      saveJson(STORAGE_KEYS.settings, next);
+      saveSettings(next, activeOwnerKeyRef.current);
       return next;
     });
     notify(getTranslations(settings.language).toastSettingsReset, 'ok');
@@ -562,7 +658,8 @@ export default function App() {
         setIsPaused(false);
         setIsRecording(false);
         const result = await session.stop();
-        void clearDraftRecording();
+        const owner = activeOwnerKeyRef.current;
+        void clearDraftRecording(owner);
         setRecoverableDraft(null);
         if (result.arrayBuffer.byteLength > 44) {
           const nowTs = Date.now();
@@ -575,6 +672,7 @@ export default function App() {
             arrayBuffer: result.arrayBuffer,
             presetId: activePreset.id,
             waveform: result.waveform,
+            ownerKey: owner,
           };
           setCurrentTake(take);
           setTakeSaved(false);
@@ -619,15 +717,18 @@ export default function App() {
         if (!s || s.isPaused()) return;
         const snap = s.getSnapshot();
         if (snap) {
-          void saveDraftRecording({
-            name: buildTimestampedTakeName(Date.now()),
-            duration: snap.duration,
-            createdAt: Date.now(),
-            mimeType: snap.mimeType,
-            arrayBuffer: snap.arrayBuffer,
-            presetId: activePreset.id,
-            waveform: snap.waveform,
-          });
+          void saveDraftRecording(
+            {
+              name: buildTimestampedTakeName(Date.now()),
+              duration: snap.duration,
+              createdAt: Date.now(),
+              mimeType: snap.mimeType,
+              arrayBuffer: snap.arrayBuffer,
+              presetId: activePreset.id,
+              waveform: snap.waveform,
+            },
+            activeOwnerKeyRef.current,
+          );
         }
       }, 10_000);
     } catch (err) {
@@ -678,11 +779,22 @@ export default function App() {
 
   const handleStarTake = useCallback(async () => {
     if (!currentTake) return;
-    await persistRecording(currentTake);
-    setRecordings((prev) => [currentTake, ...prev.filter((r) => r.id !== currentTake.id)]);
+    const owner = activeOwnerKeyRef.current;
+    const saved = await persistRecording(currentTake, owner);
+    if (firebaseUser?.uid && firebaseUser.emailVerified) {
+      void syncRecordingMetaToCloud(firebaseUser.uid, {
+        id: saved.id,
+        name: saved.name,
+        duration: saved.duration,
+        mimeType: saved.mimeType,
+        presetId: saved.presetId || 'basic_echo',
+      }).catch(() => {});
+    }
+    setRecordings((prev) => [saved, ...prev.filter((r) => r.id !== saved.id)]);
+    setCurrentTake(saved);
     setTakeSaved(true);
     notify(t.toastSavedRec, 'ok');
-  }, [currentTake, notify, t.toastSavedRec]);
+  }, [currentTake, firebaseUser, notify, t.toastSavedRec]);
 
   const handleSeekPlayback = useCallback((offsetSec: number) => {
     seekActivePlayback(offsetSec);
@@ -790,12 +902,13 @@ export default function App() {
   );
 
   const handleLoadDemo = useCallback(async () => {
+    const owner = activeOwnerKeyRef.current;
     const demo = await createDemoRecordingItem();
-    await persistRecording(demo);
-    setRecordings((prev) => [demo, ...prev.filter((r) => r.id !== demo.id)]);
-    setCurrentTake(demo);
+    const owned = await persistRecording(demo, owner);
+    setRecordings((prev) => [owned, ...prev.filter((r) => r.id !== owned.id)]);
+    setCurrentTake(owned);
     setTakeSaved(true);
-    setElapsedSec(demo.duration);
+    setElapsedSec(owned.duration);
     setStatusMessage(t.demoReadyStatus);
     notify(t.toastDemoLoaded, 'ok');
   }, [notify, t.demoReadyStatus, t.toastDemoLoaded]);
@@ -831,6 +944,7 @@ export default function App() {
                     : 'audio/mpeg');
       try {
         cancelAllPlayback();
+        const owner = activeOwnerKeyRef.current;
         const arrBuf = await file.arrayBuffer();
         const decoded = await decodeArrayBufferToAudioBuffer(arrBuf, inferredMime, true);
         const waveform = extractWaveformFromAudioBuffer(decoded, 48);
@@ -843,27 +957,40 @@ export default function App() {
           arrayBuffer: arrBuf,
           presetId: activePreset.id === 'original' ? 'basic_echo' : activePreset.id,
           waveform,
+          ownerKey: owner,
         };
-        await persistRecording(rec);
+        const owned = await persistRecording(rec, owner);
+        if (firebaseUser?.uid && firebaseUser.emailVerified) {
+          void syncRecordingMetaToCloud(firebaseUser.uid, {
+            id: owned.id,
+            name: owned.name,
+            duration: owned.duration,
+            mimeType: owned.mimeType,
+            presetId: owned.presetId || 'basic_echo',
+          }).catch(() => {});
+        }
         // Guarantee complete silence after upload: never auto-play on import.
         cancelAllPlayback();
-        setRecordings((prev) => [rec, ...prev]);
-        setScreen('recordings');
+        if (activeOwnerKeyRef.current === owner) {
+          setRecordings((prev) => [owned, ...prev]);
+          setScreen('recordings');
+        }
         notify(`Imported ${file.name} — tap Play to listen or download.`, 'ok');
       } catch {
         notify('Could not read audio from that file. Try MP3, WAV, M4A, OGG, or MP4 with audio.', 'err');
       }
     },
-    [activePreset.id, branding.featureFlags.uploadEnabled, cancelAllPlayback, isAdmin, notify],
+    [activePreset.id, branding.featureFlags.uploadEnabled, cancelAllPlayback, firebaseUser, isAdmin, notify],
   );
 
   const handleDeleteRecording = useCallback(
     async (id: string) => {
+      const owner = activeOwnerKeyRef.current;
       if (playingKey?.startsWith(`${id}_`)) {
         cancelAllPlayback();
       }
-      await removeRecording(id);
-      void deleteCachedExportsForRecording(id);
+      await removeRecording(id, owner);
+      void deleteCachedExportsForRecording(id, owner);
       setCacheVersion((v) => v + 1);
       if (firebaseUser?.uid && firebaseUser.emailVerified) {
         void deleteRecordingMetaFromCloud(firebaseUser.uid, id).catch(() => {});
@@ -882,13 +1009,23 @@ export default function App() {
     if (!renameTarget) return;
     const nextName = renameValue.trim();
     if (!nextName) return;
-    const updated: RecordingItem = { ...renameTarget, name: nextName };
-    await persistRecording(updated);
-    setRecordings((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+    const owner = activeOwnerKeyRef.current;
+    const updated: RecordingItem = { ...renameTarget, name: nextName, ownerKey: owner };
+    const saved = await persistRecording(updated, owner);
+    if (firebaseUser?.uid && firebaseUser.emailVerified) {
+      void syncRecordingMetaToCloud(firebaseUser.uid, {
+        id: saved.id,
+        name: saved.name,
+        duration: saved.duration,
+        mimeType: saved.mimeType,
+        presetId: saved.presetId || 'basic_echo',
+      }).catch(() => {});
+    }
+    setRecordings((prev) => prev.map((r) => (r.id === saved.id ? saved : r)));
     setRenameTarget(null);
     setRenameValue('');
     notify(t.toastRenamed, 'ok');
-  }, [notify, renameTarget, renameValue, t.toastRenamed]);
+  }, [firebaseUser, notify, renameTarget, renameValue, t.toastRenamed]);
 
   const handleCopy = useCallback(
     (text: string, label: string) => {
@@ -916,6 +1053,15 @@ export default function App() {
       if (!email || !email.includes('@')) {
         notify('Enter a valid Gmail address', 'warn');
         return;
+      }
+      if (firebaseUser?.email && firebaseUser.email.toLowerCase() !== email) {
+        void signOutFirebase().catch(() => {});
+        setFirebaseUser(null);
+        setWorkspaceToken(null);
+      }
+      if (sessionUser?.gmail && sessionUser.gmail.toLowerCase() !== email) {
+        setIsAdmin(false);
+        setAdminPopoverOpen(false);
       }
       let existing = users.find((u) => u.gmail.toLowerCase() === email);
       if (!existing) {
@@ -947,7 +1093,7 @@ export default function App() {
       setAuthModalOpen(false);
       notify(`Signed in as ${existing.gmail}`, 'ok');
     },
-    [grants, notify, persistUsers, users],
+    [firebaseUser?.email, grants, notify, persistUsers, sessionUser?.gmail, users],
   );
 
   const handleLogin = useCallback(
@@ -961,6 +1107,15 @@ export default function App() {
       if (!user || (user.password && user.password !== password)) {
         notify('Invalid credentials', 'err');
         return false;
+      }
+      if (firebaseUser?.email && firebaseUser.email.toLowerCase() !== user.gmail.toLowerCase()) {
+        void signOutFirebase().catch(() => {});
+        setFirebaseUser(null);
+        setWorkspaceToken(null);
+      }
+      if (sessionUser?.gmail && sessionUser.gmail.toLowerCase() !== user.gmail.toLowerCase()) {
+        setIsAdmin(false);
+        setAdminPopoverOpen(false);
       }
       const nextSession: SessionUser = {
         name: user.name,
@@ -976,7 +1131,7 @@ export default function App() {
       notify(`Signed in as ${user.gmail}`, 'ok');
       return true;
     },
-    [notify, users],
+    [firebaseUser?.email, notify, sessionUser?.gmail, users],
   );
 
   const handleRegister = useCallback(
@@ -991,6 +1146,15 @@ export default function App() {
       if (!gmail.includes('@') || payload.password.length < 4) {
         notify('Provide a valid Gmail and password (4+ chars)', 'warn');
         return false;
+      }
+      if (firebaseUser?.email && firebaseUser.email.toLowerCase() !== gmail) {
+        void signOutFirebase().catch(() => {});
+        setFirebaseUser(null);
+        setWorkspaceToken(null);
+      }
+      if (sessionUser?.gmail && sessionUser.gmail.toLowerCase() !== gmail) {
+        setIsAdmin(false);
+        setAdminPopoverOpen(false);
       }
       const newUser: UserRecord = {
         name: payload.name.trim() || gmail.split('@')[0],
@@ -1019,7 +1183,7 @@ export default function App() {
       notify(`Account created (${gmail}) — 5/${ALL_PRESETS.length} presets unlocked`, 'ok');
       return true;
     },
-    [grants, notify, persistUsers, users],
+    [firebaseUser?.email, grants, notify, persistUsers, sessionUser?.gmail, users],
   );
 
   const handleConsumeOtpReset = useCallback(
@@ -1039,92 +1203,128 @@ export default function App() {
   );
 
   const handleSignOut = useCallback(() => {
+    cancelAllPlayback();
     void signOutFirebase().catch(() => {});
     setFirebaseUser(null);
     setWorkspaceToken(null);
     setSessionUser(null);
+    setIsAdmin(false);
+    setAdminPopoverOpen(false);
     saveJson(STORAGE_KEYS.session, null);
     notify(`Signed out to Guest (2/${ALL_PRESETS.length} presets)`, 'warn');
-  }, [notify]);
+  }, [cancelAllPlayback, notify]);
+
+  const finalizeGoogleSignIn = useCallback(
+    async (user: User, accessToken: string | null) => {
+      setFirebaseUser(user);
+      setWorkspaceToken(accessToken);
+      const email = (user.email || '').trim().toLowerCase();
+      if (!email) return;
+      const displayName = user.displayName || email.split('@')[0];
+      const existing = users.find((u) => u.gmail.toLowerCase() === email);
+      let resolvedPlan: PlanType = existing?.plan || grants[email]?.plan || 'free';
+      try {
+        await syncUserProfileToCloud(user);
+        const remoteGrant = await loadUserGrantFromCloud(email);
+        if (remoteGrant) {
+          resolvedPlan = remoteGrant.plan;
+          persistGrants({
+            ...grants,
+            [email]: {
+              plan: remoteGrant.plan,
+              echoAllowed: remoteGrant.echoAllowed,
+              mp3Allowed: remoteGrant.mp3Allowed,
+              voiceChangersAllowed: remoteGrant.voiceChangersAllowed,
+              updatedAt: Date.now(),
+            },
+          });
+        }
+      } catch {
+        // Keep working smoothly with local state if cloud lookup fails temporarily
+      }
+      if (!existing) {
+        persistUsers([
+          ...users,
+          {
+            name: displayName,
+            gmail: email,
+            username: email.split('@')[0],
+            provider: 'google',
+            plan: resolvedPlan,
+            echoAllowed: true,
+            mp3Allowed: true,
+            voiceChangersAllowed: true,
+            otpResets: 0,
+            createdAt: Date.now(),
+            photoUrl: user.photoURL || undefined,
+          },
+        ]);
+      }
+      const nextSession: SessionUser = {
+        name: displayName,
+        gmail: email,
+        username: email.split('@')[0],
+        provider: 'google',
+        photoUrl: user.photoURL || undefined,
+      };
+      if (sessionUser?.gmail && sessionUser.gmail.toLowerCase() !== email) {
+        setIsAdmin(false);
+        setAdminPopoverOpen(false);
+      }
+      setSessionUser(nextSession);
+      setLastGmailState(email);
+      setLastGmail(email);
+      saveJson(STORAGE_KEYS.session, nextSession);
+      setAuthModalOpen(false);
+      notify(`Connected with Google as ${email}`, 'ok');
+    },
+    [grants, notify, persistGrants, persistUsers, sessionUser?.gmail, users],
+  );
+
+  const formatGoogleAuthError = useCallback((err: unknown): string => {
+    const msg = err instanceof Error ? err.message : String(err || '');
+    const lower = msg.toLowerCase();
+    if (lower.includes('access_denied') || lower.includes('verification') || lower.includes('tester')) {
+      return 'Google OAuth app is still in Testing mode — use Gmail Login below for instant access, or publish OAuth Consent Screen in Google Cloud Console.';
+    }
+    if (lower.includes('popup-blocked') || lower.includes('popup')) {
+      return 'Sign-in popup was blocked. Allow pop-ups or use Gmail Login below.';
+    }
+    if (lower.includes('unauthorized-domain')) {
+      return 'This domain is not yet authorized in Firebase Auth. Use Gmail Login below or add the domain in Firebase Console.';
+    }
+    return msg || 'Google sign-in was cancelled. You can also sign in with your Gmail below.';
+  }, []);
 
   const handleGoogleSignIn = useCallback(async () => {
     setIsGoogleSigningIn(true);
     try {
       const result = await signInWithGooglePopup();
-      setFirebaseUser(result.user);
-      setWorkspaceToken(result.accessToken);
-      const email = (result.user.email || '').trim().toLowerCase();
-      if (email) {
-        const displayName = result.user.displayName || email.split('@')[0];
-        const existing = users.find((u) => u.gmail.toLowerCase() === email);
-        let resolvedPlan: PlanType = existing?.plan || grants[email]?.plan || 'free';
-        try {
-          await syncUserProfileToCloud(result.user);
-          const remoteGrant = await loadUserGrantFromCloud(email);
-          if (remoteGrant) {
-            resolvedPlan = remoteGrant.plan;
-            persistGrants({
-              ...grants,
-              [email]: {
-                plan: remoteGrant.plan,
-                echoAllowed: remoteGrant.echoAllowed,
-                mp3Allowed: remoteGrant.mp3Allowed,
-                voiceChangersAllowed: remoteGrant.voiceChangersAllowed,
-                updatedAt: Date.now(),
-              },
-            });
-          }
-        } catch {
-          // Keep working smoothly with local state if cloud lookup fails temporarily
-        }
-        if (!existing) {
-          persistUsers([
-            ...users,
-            {
-              name: displayName,
-              gmail: email,
-              username: email.split('@')[0],
-              provider: 'google',
-              plan: resolvedPlan,
-              echoAllowed: true,
-              mp3Allowed: true,
-              voiceChangersAllowed: true,
-              otpResets: 0,
-              createdAt: Date.now(),
-              photoUrl: result.user.photoURL || undefined,
-            },
-          ]);
-        }
-        const nextSession: SessionUser = {
-          name: displayName,
-          gmail: email,
-          username: email.split('@')[0],
-          provider: 'google',
-          photoUrl: result.user.photoURL || undefined,
-        };
-        setSessionUser(nextSession);
-        setLastGmailState(email);
-        setLastGmail(email);
-        saveJson(STORAGE_KEYS.session, nextSession);
-        setAuthModalOpen(false);
-        notify(`Connected with Google as ${email}`, 'ok');
-      }
+      await finalizeGoogleSignIn(result.user, null);
     } catch (err) {
-      notify(
-        err instanceof Error
-          ? err.message
-          : 'Google sign-in was cancelled or blocked. Please allow pop-ups and try again.',
-        'err',
-      );
+      notify(formatGoogleAuthError(err), 'warn');
     } finally {
       setIsGoogleSigningIn(false);
     }
-  }, [grants, notify, persistGrants, persistUsers, users]);
+  }, [finalizeGoogleSignIn, formatGoogleAuthError, notify]);
+
+  const handleConnectWorkspaceGoogle = useCallback(async () => {
+    setIsGoogleSigningIn(true);
+    try {
+      const result = await connectWorkspaceWithGooglePopup();
+      await finalizeGoogleSignIn(result.user, result.accessToken);
+    } catch (err) {
+      notify(formatGoogleAuthError(err), 'warn');
+    } finally {
+      setIsGoogleSigningIn(false);
+    }
+  }, [finalizeGoogleSignIn, formatGoogleAuthError, notify]);
 
   const handleImportDriveBlob = useCallback(
     async (blob: Blob, filename: string, mimeType: string) => {
       try {
         cancelAllPlayback();
+        const owner = activeOwnerKeyRef.current;
         const arrBuf = await blob.arrayBuffer();
         const lowerName = filename.toLowerCase();
         const inferredMime =
@@ -1150,18 +1350,30 @@ export default function App() {
           arrayBuffer: arrBuf,
           presetId: activePreset.id === 'original' ? 'basic_echo' : activePreset.id,
           waveform,
+          ownerKey: owner,
         };
-        await persistRecording(rec);
+        const owned = await persistRecording(rec, owner);
+        if (firebaseUser?.uid && firebaseUser.emailVerified) {
+          void syncRecordingMetaToCloud(firebaseUser.uid, {
+            id: owned.id,
+            name: owned.name,
+            duration: owned.duration,
+            mimeType: owned.mimeType,
+            presetId: owned.presetId || 'basic_echo',
+          }).catch(() => {});
+        }
         cancelAllPlayback();
-        setRecordings((prev) => [rec, ...prev]);
-        setCloudModalOpen(false);
-        setScreen('recordings');
+        if (activeOwnerKeyRef.current === owner) {
+          setRecordings((prev) => [owned, ...prev]);
+          setCloudModalOpen(false);
+          setScreen('recordings');
+        }
         notify(`Imported "${filename}" from Drive — tap Play to listen.`, 'ok');
       } catch {
         notify('Could not read audio from that Google Drive file.', 'err');
       }
     },
-    [activePreset.id, cancelAllPlayback, notify],
+    [activePreset.id, cancelAllPlayback, firebaseUser, notify],
   );
 
   const handleTokenExpired = useCallback(() => {
@@ -1189,23 +1401,34 @@ export default function App() {
 
   const handleRecoverDraft = useCallback(async () => {
     if (!recoverableDraft) return;
+    const owner = activeOwnerKeyRef.current;
     const savedId = `rec_${Date.now()}`;
     const recovered: RecordingItem = {
       ...recoverableDraft,
       id: savedId,
       name: buildTimestampedTakeName(recoverableDraft.createdAt || Date.now()),
+      ownerKey: owner,
     };
-    await persistRecording(recovered);
-    await clearDraftRecording();
-    setRecordings((prev) => [recovered, ...prev]);
-    setCurrentTake(recovered);
+    const saved = await persistRecording(recovered, owner);
+    await clearDraftRecording(owner);
+    if (firebaseUser?.uid && firebaseUser.emailVerified) {
+      void syncRecordingMetaToCloud(firebaseUser.uid, {
+        id: saved.id,
+        name: saved.name,
+        duration: saved.duration,
+        mimeType: saved.mimeType,
+        presetId: saved.presetId || 'basic_echo',
+      }).catch(() => {});
+    }
+    setRecordings((prev) => [saved, ...prev]);
+    setCurrentTake(saved);
     setTakeSaved(true);
     setRecoverableDraft(null);
     notify('Recovered interrupted recording!', 'ok');
-  }, [notify, recoverableDraft]);
+  }, [firebaseUser, notify, recoverableDraft]);
 
   const handleDiscardDraft = useCallback(async () => {
-    await clearDraftRecording();
+    await clearDraftRecording(activeOwnerKeyRef.current);
     setRecoverableDraft(null);
   }, []);
 
@@ -1315,7 +1538,7 @@ export default function App() {
     setGrants(freshGrants);
     setFeedbackMessages(loadFeedbackMessages());
     setBackupSnapshots(loadBackupSnapshots());
-    void loadAllRecordings().then((items) => {
+    void loadAllRecordings(activeOwnerKeyRef.current).then((items) => {
       setRecordings(items);
       notify(
         reconciledCount > 0
@@ -1329,7 +1552,7 @@ export default function App() {
   const handleRepairStudioDefaults = useCallback(() => {
     setSettings((prev) => {
       const repaired: AppSettings = { ...DEFAULT_SETTINGS, language: prev.language };
-      saveJson(STORAGE_KEYS.settings, repaired);
+      saveSettings(repaired, activeOwnerKeyRef.current);
       return repaired;
     });
     setBranding((prev) => {
@@ -1362,10 +1585,13 @@ export default function App() {
       rating: number;
       text: string;
     }) => {
-      const entry = buildFeedbackEntry({
-        ...params,
-        language: settings.language,
-      });
+      const entry: FeedbackMessage = {
+        ...buildFeedbackEntry({
+          ...params,
+          language: settings.language,
+        }),
+        ownerKey: activeOwnerKeyRef.current,
+      };
       setFeedbackMessages((prev) => {
         const next = [entry, ...prev];
         saveFeedbackMessages(next);
@@ -1648,7 +1874,7 @@ export default function App() {
     }
     setSettings((prev) => {
       const next = { ...prev, ...remote };
-      saveJson(STORAGE_KEYS.settings, next);
+      saveSettings(next, activeOwnerKeyRef.current);
       return next;
     });
     notify('Cloud settings restored', 'ok');
@@ -1701,7 +1927,7 @@ export default function App() {
   const handleRestoreBackupData = useCallback(
     (payload: FullBackupData) => {
       setSettings(payload.settings);
-      saveJson(STORAGE_KEYS.settings, payload.settings);
+      saveSettings(payload.settings, activeOwnerKeyRef.current);
       setBranding(payload.branding);
       saveJson(STORAGE_KEYS.branding, payload.branding);
       persistUsers(payload.users);
@@ -1737,6 +1963,18 @@ export default function App() {
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [branding, feedbackMessages, grants, settings, users]);
+
+  const visibleFeedbackMessages = useMemo(() => {
+    if (isAdmin) return feedbackMessages;
+    const activeEmail = (sessionUser?.gmail || firebaseUser?.email || '').trim().toLowerCase();
+    return feedbackMessages.filter((msg) => {
+      if (msg.ownerKey) return msg.ownerKey === activeOwnerKey;
+      if (activeEmail && msg.senderEmail) {
+        return msg.senderEmail.trim().toLowerCase() === activeEmail;
+      }
+      return false;
+    });
+  }, [activeOwnerKey, feedbackMessages, firebaseUser?.email, isAdmin, sessionUser?.gmail]);
 
   const ambientOn = settings.ambientShift && branding.featureFlags.ambientShiftEnabled;
   const uploadEnabled = isAdmin || branding.featureFlags.uploadEnabled;
@@ -1798,7 +2036,7 @@ export default function App() {
           cancelAllPlayback();
           setChatModalOpen(true);
         }}
-        feedbackCount={feedbackMessages.length}
+        feedbackCount={visibleFeedbackMessages.length}
         onImportClick={() => {
           cancelAllPlayback();
           importInputRef.current?.click();
@@ -1882,6 +2120,7 @@ export default function App() {
             playingKey={playingKey}
             downloadingKey={downloadingKey}
             cacheVersion={cacheVersion}
+            ownerKey={activeOwnerKey}
             cloudConnected={Boolean(workspaceToken)}
             defaultShareEmail={firebaseUser?.email || sessionUser?.gmail || ''}
             onPlay={handlePlayRecording}
@@ -2088,7 +2327,7 @@ export default function App() {
         accent={branding.accent}
         recordings={recordings}
         onClose={() => setCloudModalOpen(false)}
-        onGoogleSignIn={handleGoogleSignIn}
+        onGoogleSignIn={handleConnectWorkspaceGoogle}
         onSignOut={async () => {
           handleSignOut();
         }}
@@ -2106,7 +2345,7 @@ export default function App() {
         language={settings.language}
         accent={branding.accent}
         sessionUser={sessionUser}
-        messages={feedbackMessages}
+        messages={visibleFeedbackMessages}
         onClose={() => setChatModalOpen(false)}
         onSubmit={handleSubmitFeedback}
       />

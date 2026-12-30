@@ -81,15 +81,68 @@ function normalizeEchoStep(value: unknown, fallback: number): number {
   return VALID_ECHO_STEPS.includes(rounded) ? rounded : fallback;
 }
 
-export function loadSettings(): AppSettings {
-  const saved = loadJson<Partial<AppSettings>>(STORAGE_KEYS.settings, {});
+export const GUEST_OWNER_KEY = 'guest';
+export const LEGACY_DEVICE_OWNER_KEY = '__legacy_unowned__';
+
+export function buildOwnerKey(params: {
+  gmail?: string | null;
+  firebaseUid?: string | null;
+}): string {
+  const email = (params.gmail || '').trim().toLowerCase();
+  if (email) {
+    const safeEmail = email.replace(/[^a-z0-9@._-]/g, '_');
+    return `email:${safeEmail}`;
+  }
+  const uid = (params.firebaseUid || '').trim();
+  if (uid) {
+    const safeUid = uid.replace(/[^a-zA-Z0-9_-]/g, '_');
+    return `uid:${safeUid}`;
+  }
+  return GUEST_OWNER_KEY;
+}
+
+export function normalizeOwnerKey(ownerKey?: string | null): string {
+  const cleaned = (ownerKey || '').trim().toLowerCase();
+  return cleaned.length > 0 ? cleaned : GUEST_OWNER_KEY;
+}
+
+export function getSettingsStorageKey(ownerKey?: string | null): string {
+  return `${STORAGE_KEYS.settings}:${normalizeOwnerKey(ownerKey)}`;
+}
+
+export function getDemoSeedStorageKey(ownerKey?: string | null): string {
+  return `srain_echo_seeded_demo_v2:${normalizeOwnerKey(ownerKey)}`;
+}
+
+export function getDraftRecordingId(ownerKey?: string | null): string {
+  return `${DRAFT_RECORDING_ID}::${normalizeOwnerKey(ownerKey)}`;
+}
+
+export function isDraftRecordingId(id: string): boolean {
+  return id === DRAFT_RECORDING_ID || id.startsWith(`${DRAFT_RECORDING_ID}::`);
+}
+
+export function loadSettings(ownerKey?: string | null): AppSettings {
+  const normalized = normalizeOwnerKey(ownerKey);
+  const key = getSettingsStorageKey(normalized);
+  let saved = loadJson<Partial<AppSettings> | null>(key, null);
+  // Preserve pre-update preferences for existing without-login (Guest) installs ONLY.
+  // Signed-in Gmail accounts always start fresh or restore their own cloud settings.
+  if (!saved && normalized === GUEST_OWNER_KEY) {
+    saved = loadJson<Partial<AppSettings> | null>(STORAGE_KEYS.settings, null);
+  }
+  const safeSaved = saved ?? {};
   return {
     ...DEFAULT_SETTINGS,
-    ...saved,
-    echoVolume: normalizeEchoStep(saved.echoVolume, DEFAULT_SETTINGS.echoVolume),
-    echoDelay: normalizeEchoStep(saved.echoDelay, DEFAULT_SETTINGS.echoDelay),
-    language: normalizeLanguage(saved.language ?? DEFAULT_SETTINGS.language),
+    ...safeSaved,
+    echoVolume: normalizeEchoStep(safeSaved.echoVolume, DEFAULT_SETTINGS.echoVolume),
+    echoDelay: normalizeEchoStep(safeSaved.echoDelay, DEFAULT_SETTINGS.echoDelay),
+    language: normalizeLanguage(safeSaved.language ?? DEFAULT_SETTINGS.language),
   };
+}
+
+export function saveSettings(settings: AppSettings, ownerKey?: string | null): void {
+  saveJson(getSettingsStorageKey(ownerKey), settings);
 }
 
 export function loadBranding(): BrandingConfig {
@@ -183,10 +236,30 @@ function openRecordingsDb(): Promise<IDBDatabase | null> {
   });
 }
 
-export async function loadAllRecordings(): Promise<RecordingItem[]> {
+function resolveStoredOwnerKey(rawOwnerKey?: string | null): string {
+  const cleaned = (rawOwnerKey || '').trim().toLowerCase();
+  // Pre-update recordings without an ownerKey stay safely accessible in Guest mode
+  // (never deleted!), while staying strictly isolated from every signed-in Gmail account.
+  return cleaned.length > 0 ? cleaned : GUEST_OWNER_KEY;
+}
+
+export function filterRecordingsByOwner<T extends { ownerKey?: string | null; id: string }>(
+  items: T[],
+  ownerKey?: string | null,
+): T[] {
+  const target = normalizeOwnerKey(ownerKey);
+  return items.filter(
+    (item) => !isDraftRecordingId(item.id) && resolveStoredOwnerKey(item.ownerKey) === target,
+  );
+}
+
+export async function loadAllRecordings(ownerKey?: string | null): Promise<RecordingItem[]> {
+  const targetOwner = normalizeOwnerKey(ownerKey);
   const db = await openRecordingsDb();
   if (!db) {
-    return Array.from(memoryRecordings.values()).sort((a, b) => b.createdAt - a.createdAt);
+    return filterRecordingsByOwner(Array.from(memoryRecordings.values()), targetOwner).sort(
+      (a, b) => b.createdAt - a.createdAt,
+    );
   }
 
   return new Promise((resolve) => {
@@ -199,7 +272,9 @@ export async function loadAllRecordings(): Promise<RecordingItem[]> {
         >;
         const hydrated: RecordingItem[] = [];
         for (const item of rawItems) {
-          if (item.id === DRAFT_RECORDING_ID) continue;
+          if (isDraftRecordingId(item.id)) continue;
+          const itemOwner = resolveStoredOwnerKey(item.ownerKey);
+          if (itemOwner !== targetOwner) continue;
           let arrayBuffer = item.arrayBuffer;
           if (!(arrayBuffer instanceof ArrayBuffer) && item.blob) {
             try {
@@ -219,6 +294,7 @@ export async function loadAllRecordings(): Promise<RecordingItem[]> {
               presetId: item.presetId,
               isDemo: item.isDemo,
               waveform: item.waveform,
+              ownerKey: itemOwner,
             };
             hydrated.push(rec);
             memoryRecordings.set(rec.id, rec);
@@ -228,43 +304,77 @@ export async function loadAllRecordings(): Promise<RecordingItem[]> {
         resolve(hydrated);
       };
       req.onerror = () => {
-        resolve(Array.from(memoryRecordings.values()).sort((a, b) => b.createdAt - a.createdAt));
+        resolve(
+          filterRecordingsByOwner(Array.from(memoryRecordings.values()), targetOwner).sort(
+            (a, b) => b.createdAt - a.createdAt,
+          ),
+        );
       };
     } catch {
-      resolve(Array.from(memoryRecordings.values()).sort((a, b) => b.createdAt - a.createdAt));
+      resolve(
+        filterRecordingsByOwner(Array.from(memoryRecordings.values()), targetOwner).sort(
+          (a, b) => b.createdAt - a.createdAt,
+        ),
+      );
     }
   });
 }
 
-export async function persistRecording(rec: RecordingItem): Promise<void> {
-  memoryRecordings.set(rec.id, rec);
+export async function persistRecording(
+  rec: RecordingItem,
+  ownerKey?: string | null,
+): Promise<RecordingItem> {
+  const resolvedOwner = normalizeOwnerKey(ownerKey ?? rec.ownerKey);
+  const ownedRec: RecordingItem = { ...rec, ownerKey: resolvedOwner };
+  memoryRecordings.set(ownedRec.id, ownedRec);
   const db = await openRecordingsDb();
-  if (!db) return;
+  if (!db) return ownedRec;
   try {
     const tx = db.transaction(REC_STORE, 'readwrite');
     tx.objectStore(REC_STORE).put({
-      id: rec.id,
-      name: rec.name,
-      duration: rec.duration,
-      createdAt: rec.createdAt,
-      mimeType: rec.mimeType,
-      arrayBuffer: rec.arrayBuffer,
-      presetId: rec.presetId,
-      isDemo: rec.isDemo,
-      waveform: rec.waveform,
+      id: ownedRec.id,
+      name: ownedRec.name,
+      duration: ownedRec.duration,
+      createdAt: ownedRec.createdAt,
+      mimeType: ownedRec.mimeType,
+      arrayBuffer: ownedRec.arrayBuffer,
+      presetId: ownedRec.presetId,
+      isDemo: ownedRec.isDemo,
+      waveform: ownedRec.waveform,
+      ownerKey: resolvedOwner,
     });
   } catch {
     // Keep in-memory fallback
   }
+  return ownedRec;
 }
 
-export async function removeRecording(id: string): Promise<void> {
-  memoryRecordings.delete(id);
+export async function removeRecording(id: string, ownerKey?: string | null): Promise<void> {
+  const targetOwner = ownerKey ? normalizeOwnerKey(ownerKey) : null;
+  const cached = memoryRecordings.get(id);
+  if (!targetOwner || !cached || resolveStoredOwnerKey(cached.ownerKey) === targetOwner) {
+    memoryRecordings.delete(id);
+  }
   const db = await openRecordingsDb();
   if (!db) return;
   try {
-    const tx = db.transaction(REC_STORE, 'readwrite');
-    tx.objectStore(REC_STORE).delete(id);
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(REC_STORE, 'readwrite');
+      const store = tx.objectStore(REC_STORE);
+      if (!targetOwner) {
+        store.delete(id);
+      } else {
+        const getReq = store.get(id);
+        getReq.onsuccess = () => {
+          const item = getReq.result as RecordingItem | undefined;
+          if (item && resolveStoredOwnerKey(item.ownerKey) === targetOwner) {
+            store.delete(id);
+          }
+        };
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
   } catch {
     // Ignore
   }
@@ -272,15 +382,20 @@ export async function removeRecording(id: string): Promise<void> {
 
 export const DRAFT_RECORDING_ID = '__active_draft__';
 
-export async function saveDraftRecording(rec: Omit<RecordingItem, 'id'>): Promise<void> {
-  const full: RecordingItem = { ...rec, id: DRAFT_RECORDING_ID };
-  memoryRecordings.set(DRAFT_RECORDING_ID, full);
+export async function saveDraftRecording(
+  rec: Omit<RecordingItem, 'id'>,
+  ownerKey?: string | null,
+): Promise<void> {
+  const resolvedOwner = normalizeOwnerKey(ownerKey ?? rec.ownerKey);
+  const draftId = getDraftRecordingId(resolvedOwner);
+  const full: RecordingItem = { ...rec, id: draftId, ownerKey: resolvedOwner };
+  memoryRecordings.set(draftId, full);
   const db = await openRecordingsDb();
   if (!db) return;
   try {
     const tx = db.transaction(REC_STORE, 'readwrite');
     tx.objectStore(REC_STORE).put({
-      id: DRAFT_RECORDING_ID,
+      id: draftId,
       name: full.name,
       duration: full.duration,
       createdAt: full.createdAt,
@@ -288,36 +403,70 @@ export async function saveDraftRecording(rec: Omit<RecordingItem, 'id'>): Promis
       arrayBuffer: full.arrayBuffer,
       presetId: full.presetId,
       waveform: full.waveform,
+      ownerKey: resolvedOwner,
     });
   } catch {
     // Ignore
   }
 }
 
-export async function loadDraftRecording(): Promise<RecordingItem | null> {
+export async function loadDraftRecording(ownerKey?: string | null): Promise<RecordingItem | null> {
+  const targetOwner = normalizeOwnerKey(ownerKey);
+  const draftId = getDraftRecordingId(targetOwner);
   const db = await openRecordingsDb();
   if (!db) {
-    return memoryRecordings.get(DRAFT_RECORDING_ID) ?? null;
+    return (
+      memoryRecordings.get(draftId) ??
+      (targetOwner === GUEST_OWNER_KEY ? memoryRecordings.get(DRAFT_RECORDING_ID) ?? null : null)
+    );
   }
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(REC_STORE, 'readonly');
-      const req = tx.objectStore(REC_STORE).get(DRAFT_RECORDING_ID);
+      const store = tx.objectStore(REC_STORE);
+      const req = store.get(draftId);
       req.onsuccess = () => {
         const item = req.result as RecordingItem | undefined;
-        if (item && item.arrayBuffer && item.arrayBuffer.byteLength > 44) {
+        if (
+          item &&
+          item.arrayBuffer &&
+          item.arrayBuffer.byteLength > 44 &&
+          resolveStoredOwnerKey(item.ownerKey) === targetOwner
+        ) {
           resolve(item);
-        } else {
-          resolve(null);
+          return;
         }
+        // Preserve legacy un-namespaced interrupted draft for Guest users ONLY.
+        if (targetOwner === GUEST_OWNER_KEY) {
+          const legacyReq = store.get(DRAFT_RECORDING_ID);
+          legacyReq.onsuccess = () => {
+            const legacy = legacyReq.result as RecordingItem | undefined;
+            if (legacy && legacy.arrayBuffer && legacy.arrayBuffer.byteLength > 44) {
+              resolve({ ...legacy, ownerKey: GUEST_OWNER_KEY });
+            } else {
+              resolve(null);
+            }
+          };
+          legacyReq.onerror = () => resolve(null);
+          return;
+        }
+        resolve(null);
       };
-      req.onerror = () => resolve(memoryRecordings.get(DRAFT_RECORDING_ID) ?? null);
+      req.onerror = () => resolve(memoryRecordings.get(draftId) ?? null);
     } catch {
-      resolve(memoryRecordings.get(DRAFT_RECORDING_ID) ?? null);
+      resolve(memoryRecordings.get(draftId) ?? null);
     }
   });
 }
 
-export async function clearDraftRecording(): Promise<void> {
-  await removeRecording(DRAFT_RECORDING_ID);
+export async function clearDraftRecording(ownerKey?: string | null): Promise<void> {
+  const targetOwner = normalizeOwnerKey(ownerKey);
+  await removeRecording(getDraftRecordingId(targetOwner), targetOwner);
+  if (targetOwner === GUEST_OWNER_KEY) {
+    await removeRecording(DRAFT_RECORDING_ID, GUEST_OWNER_KEY);
+  }
+}
+
+export function clearMemoryRecordingsCache(): void {
+  memoryRecordings.clear();
 }

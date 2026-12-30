@@ -10,6 +10,7 @@ import type {
 export interface CachedExportEntry {
   key: string;
   recId: string;
+  ownerKey?: string;
   blob: Blob;
   filename: string;
   mimeType: string;
@@ -62,20 +63,32 @@ export function buildAudioSettingsSignature(
   ].join('-');
 }
 
-export function buildDecodedCacheKey(rec: Pick<RecordingItem, 'id' | 'arrayBuffer'>): string {
-  return `${rec.id}:${rec.arrayBuffer.byteLength}`;
+function resolveCacheOwnerKey(
+  rec: Pick<RecordingItem, 'ownerKey'>,
+  ownerKey?: string | null,
+): string {
+  const cleaned = (ownerKey ?? rec.ownerKey ?? 'guest').trim().toLowerCase();
+  return cleaned.length > 0 ? cleaned : 'guest';
+}
+
+export function buildDecodedCacheKey(
+  rec: Pick<RecordingItem, 'id' | 'arrayBuffer' | 'ownerKey'>,
+  ownerKey?: string | null,
+): string {
+  return `${resolveCacheOwnerKey(rec, ownerKey)}|${rec.id}:${rec.arrayBuffer.byteLength}`;
 }
 
 export function buildRenderCacheKey(
-  rec: Pick<RecordingItem, 'id' | 'arrayBuffer'>,
+  rec: Pick<RecordingItem, 'id' | 'arrayBuffer' | 'ownerKey'>,
   presetId: string,
   mode: ExportMode,
   settings: AppSettings,
   perms: UserPermissions,
+  ownerKey?: string | null,
 ): string {
   const effectiveMode: ExportMode =
     mode === 'original' || presetId === 'original' ? 'original' : 'effect';
-  const base = `${rec.id}:${rec.arrayBuffer.byteLength}`;
+  const base = `${resolveCacheOwnerKey(rec, ownerKey)}|${rec.id}:${rec.arrayBuffer.byteLength}`;
   if (effectiveMode === 'original') {
     return `${base}|original|dry`;
   }
@@ -166,10 +179,13 @@ export async function putCachedExportEntry(
   key: string,
   recId: string,
   result: RenderedExportResult,
+  ownerKey?: string | null,
 ): Promise<void> {
+  const normalizedOwner = (ownerKey || 'guest').trim().toLowerCase() || 'guest';
   const entry: CachedExportEntry = {
     key,
     recId,
+    ownerKey: normalizedOwner,
     blob: result.blob,
     filename: result.filename,
     mimeType: result.mimeType,
@@ -199,8 +215,15 @@ export async function putCachedExportEntry(
   });
 }
 
-export async function listCachedExportKeys(): Promise<string[]> {
-  const keySet = new Set<string>(memoryExportCache.keys());
+export async function listCachedExportKeys(ownerKey?: string | null): Promise<string[]> {
+  const targetOwner = ownerKey ? ownerKey.trim().toLowerCase() : null;
+  const ownerPrefix = targetOwner ? `${targetOwner}|` : null;
+  const matchesOwner = (key: string) => !ownerPrefix || key.startsWith(ownerPrefix);
+
+  const keySet = new Set<string>();
+  for (const k of memoryExportCache.keys()) {
+    if (matchesOwner(k)) keySet.add(k);
+  }
   const db = await openCacheDb();
   if (!db) return Array.from(keySet);
 
@@ -212,7 +235,7 @@ export async function listCachedExportKeys(): Promise<string[]> {
       req.onsuccess = () => {
         const dbKeys = (req.result as IDBValidKey[]) || [];
         for (const k of dbKeys) {
-          if (typeof k === 'string') keySet.add(k);
+          if (typeof k === 'string' && matchesOwner(k)) keySet.add(k);
         }
         resolve(Array.from(keySet));
       };
@@ -223,16 +246,25 @@ export async function listCachedExportKeys(): Promise<string[]> {
   });
 }
 
-export async function deleteCachedExportsForRecording(recId: string): Promise<void> {
-  const prefix = `${recId}:`;
+export async function deleteCachedExportsForRecording(
+  recId: string,
+  ownerKey?: string | null,
+): Promise<void> {
+  const targetOwner = ownerKey ? ownerKey.trim().toLowerCase() : null;
+  const needle = targetOwner ? `${targetOwner}|${recId}:` : `|${recId}:`;
+  const legacyPrefix = `${recId}:`;
+  const matchesKey = (k: string) =>
+    k.startsWith(needle) || (!targetOwner && (k.includes(`|${recId}:`) || k.startsWith(legacyPrefix)));
+
   for (const k of Array.from(decodedBufferCache.keys())) {
-    if (k.startsWith(prefix)) decodedBufferCache.delete(k);
+    if (matchesKey(k)) decodedBufferCache.delete(k);
   }
   for (const k of Array.from(renderedBufferCache.keys())) {
-    if (k.startsWith(prefix)) renderedBufferCache.delete(k);
+    if (matchesKey(k)) renderedBufferCache.delete(k);
   }
   for (const [k, entry] of Array.from(memoryExportCache.entries())) {
-    if (entry.recId === recId || k.startsWith(prefix)) memoryExportCache.delete(k);
+    const ownerMatch = !targetOwner || (entry.ownerKey || '').toLowerCase() === targetOwner;
+    if ((entry.recId === recId && ownerMatch) || matchesKey(k)) memoryExportCache.delete(k);
   }
 
   const db = await openCacheDb();
@@ -247,7 +279,11 @@ export async function deleteCachedExportsForRecording(recId: string): Promise<vo
       req.onsuccess = () => {
         const keys = (req.result as IDBValidKey[]) || [];
         for (const k of keys) {
-          store.delete(k);
+          if (typeof k === 'string' && matchesKey(k)) {
+            store.delete(k);
+          } else if (!targetOwner) {
+            store.delete(k);
+          }
         }
       };
       tx.oncomplete = () => resolve();
